@@ -47,7 +47,7 @@ public class Transitous implements KavExtension {
         }
     }
 
-    static String url(JSONObject q, long nowS) {
+    static String url(JSONObject q, long nowS) throws Exception {
         JSONArray from = q.getJSONArray("from"), to = q.getJSONArray("to");
         long at = q.optLong("at", 0);
         String when = Instant.ofEpochSecond(at > 0 ? at : nowS).truncatedTo(ChronoUnit.SECONDS).toString();
@@ -122,7 +122,7 @@ public class Transitous implements KavExtension {
         return kept.size() > 6 ? new ArrayList<>(kept.subList(0, 6)) : kept;
     }
 
-    private static String code(JSONObject p, JSONObject stops) {
+    private static String code(JSONObject p, JSONObject stops) throws Exception {
         if (p == null) return null;
         String code = p.optString("stopCode");
         if (!isNumber(code)) return null;
@@ -131,7 +131,7 @@ public class Transitous implements KavExtension {
     }
 
     // MOTIS's answer as a plan in Kav's plan format. An itinerary with a ride that has no ministry numbers is left out whole.
-    static String convert(String body) {
+    static String convert(String body) throws Exception {
         JSONObject o = new JSONObject(body);
         JSONObject stops = new JSONObject(), lines = new JSONObject(), agencies = new JSONObject();
         JSONArray routes = new JSONArray();
