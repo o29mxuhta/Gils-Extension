@@ -2,9 +2,9 @@
 
 An extension for [Kav](https://kavapp.link), the open-source transit app. Made and published by me, not by Kav.
 
-[![Add to Kav](add-to-kav.svg)](https://kavapp.link/add-source?github=o29mxuhta/kav-transitous)
+[![Add to Kav](add-to-kav.svg)](https://kavapp.link/add-source?github=o29mxuhta/Gils-Extension)
 
-To add this source by hand: in Kav open Settings, Extensions, Sources, the plus, and enter `o29mxuhta/kav-transitous`.
+To add this source by hand: in Kav open Settings, Extensions, Sources, the plus, and enter `o29mxuhta/Gils-Extension`.
 The extension comes in off: switch it on. Needs Kav 5.2 or newer (API 5).
 
 ## What is here
