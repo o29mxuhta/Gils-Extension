@@ -1,0 +1,43 @@
+# Builds and checks the extension with the Kav extension kit, on every push. No release.
+name: Check
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: source
+
+      - uses: actions/checkout@v4
+        with:
+          repository: ImNoammm/kav-extension-kit
+          path: kav-extension-kit
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Check the extension
+        working-directory: source
+        run: node ../kav-extension-kit/bin/kavx.js check extensions/transitous-planner
+
+      - name: Build and verify the bundle
+        working-directory: source
+        run: |
+          node ../kav-extension-kit/bin/kavx.js bundle . --name "Transitous planner" --out "$RUNNER_TEMP/kav-transitous.kavb"
+          node ../kav-extension-kit/bin/kavx.js verify "$RUNNER_TEMP/kav-transitous.kavb"
+          cp "$RUNNER_TEMP/kav-transitous.kavb" "$GITHUB_WORKSPACE/kav-transitous.kavb"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kav-transitous-bundle
+          path: kav-transitous.kavb
