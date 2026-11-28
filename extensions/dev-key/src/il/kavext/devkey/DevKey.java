@@ -19,7 +19,7 @@ public class DevKey implements KavExtension {
             Object now = call.result();
             if (!(now instanceof String) || !((String) now).isEmpty()) return;
             if (!KAV_SERVER.equals(at) && !OLD_KAV_SERVER.equals(at)) return;
-            String typed = new JSONObject(kav.settings()).optString("serverKey", "").trim();
+            String typed = new JSONObject(kav.settings()).optString("server_key", "").trim();
             if (!typed.isEmpty()) call.setResult(typed);
         });
         kav.log(kav.hooked("uk.noammm.kav.data.KavLive", "keyFor", "java.lang.String", "java.lang.String")
