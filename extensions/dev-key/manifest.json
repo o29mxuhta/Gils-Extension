@@ -1,0 +1,23 @@
+{
+  "format": 1,
+  "name": "dev-key",
+  "displayName": "Dev Key",
+  "displayNameHe": "Dev Key",
+  "version": "1.0.0",
+  "release": 1,
+  "minKav": 47,
+  "api": 4,
+  "description": "For development purposes.",
+  "descriptionHe": "למטרות פיתוח.",
+  "native": { "dex": "classes.dex", "entry": "il.kavext.devkey.DevKey" },
+  "contributions": [
+    { "id": "key", "capability": "hooks" }
+  ],
+  "hooks": [
+    { "class": "uk.noammm.kav.data.KavLive", "method": "keyFor", "params": ["java.lang.String", "java.lang.String"] }
+  ],
+  "settings": [
+    { "key": "serverKey", "type": "text", "label": { "en": "Server key", "he": "מפתח שרת" }, "maxLength": 200, "default": "" }
+  ],
+  "issues": "https://github.com/o29mxuhta/Gils-Extension/issues"
+}
