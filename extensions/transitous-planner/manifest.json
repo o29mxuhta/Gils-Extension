@@ -1,0 +1,24 @@
+{
+  "format": 1,
+  "name": "transitous-planner",
+  "displayName": "Transitous planner",
+  "displayNameHe": "מתכנן Transitous",
+  "version": "1.0.0",
+  "release": 1,
+  "minKav": 48,
+  "api": 5,
+  "description": "Plans trips with Transitous (transitous.org), an open trip planner, in a results tab of its own beside Kav's. It uses Israel's ministry timetable, so routes show scheduled times only: no live times, fares or alerts. A search sends its start and end points and the time to api.transitous.org, and your phone's address as any request does, not to Kav's server. Routes with a line or stop that has no ministry number are left out.",
+  "descriptionHe": "מתכנן נסיעות עם Transitous (transitous.org), מתכנן פתוח, בלשונית משלו בתוצאות לצד זו של Kav. הוא משתמש בלוח הזמנים של משרד התחבורה, ולכן המסלולים מראים זמנים מתוכננים בלבד: בלי זמן אמת, תעריפים או התראות. חיפוש שולח את נקודת ההתחלה והסיום ואת הזמן אל api.transitous.org, וגם את כתובת הטלפון כמו בכל בקשה, ולא אל השרת של Kav. מסלולים שיש בהם קו או תחנה בלי מספר של משרד התחבורה לא מוצגים.",
+  "native": { "dex": "classes.dex", "entry": "il.kavext.transitous.Transitous" },
+  "permissions": ["internet"],
+  "contributions": [
+    { "id": "planner", "capability": "plan.provide" }
+  ],
+  "reasons": {
+    "plan.provide": {
+      "en": "Plans trips with Transitous, and sends each search's two points and time to api.transitous.org",
+      "he": "מתכנן נסיעות עם Transitous, ושולח את שתי הנקודות והזמן של כל חיפוש אל api.transitous.org"
+    }
+  },
+  "issues": "https://github.com/o29mxuhta/kav-transitous/issues"
+}
