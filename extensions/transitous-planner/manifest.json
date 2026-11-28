@@ -1,10 +1,10 @@
 {
   "format": 1,
   "name": "transitous-planner",
-  "displayName": "Transitous planner",
-  "displayNameHe": "מתכנן Transitous",
-  "version": "1.0.0",
-  "release": 1,
+  "displayName": "Gil's Extension",
+  "displayNameHe": "התוסף של גיל",
+  "version": "1.0.1",
+  "release": 2,
   "minKav": 48,
   "api": 5,
   "description": "Plans trips with Transitous (transitous.org), an open trip planner, in a results tab of its own beside Kav's. It uses Israel's ministry timetable, so routes show scheduled times only: no live times, fares or alerts. A search sends its start and end points and the time to api.transitous.org, and your phone's address as any request does, not to Kav's server. Routes with a line or stop that has no ministry number are left out.",
@@ -20,5 +20,5 @@
       "he": "מתכנן נסיעות עם Transitous, ושולח את שתי הנקודות והזמן של כל חיפוש אל api.transitous.org"
     }
   },
-  "issues": "https://github.com/o29mxuhta/kav-transitous/issues"
+  "issues": "https://github.com/o29mxuhta/Gils-Extension/issues"
 }
