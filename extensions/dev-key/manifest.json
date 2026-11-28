@@ -17,7 +17,7 @@
     { "class": "uk.noammm.kav.data.KavLive", "method": "keyFor", "params": ["java.lang.String", "java.lang.String"] }
   ],
   "settings": [
-    { "key": "serverKey", "type": "text", "label": { "en": "Server key", "he": "מפתח שרת" }, "maxLength": 200, "default": "" }
+    { "key": "server_key", "type": "text", "label": { "en": "Server key", "he": "מפתח שרת" }, "maxLength": 200, "default": "" }
   ],
   "issues": "https://github.com/o29mxuhta/Gils-Extension/issues"
 }
