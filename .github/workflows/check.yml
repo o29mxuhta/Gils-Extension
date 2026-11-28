@@ -28,16 +28,18 @@ jobs:
 
       - name: Check the extension
         working-directory: source
-        run: node ../kav-extension-kit/bin/kavx.js check extensions/transitous-planner
+        run: |
+          node ../kav-extension-kit/bin/kavx.js check extensions/transitous-planner
+          node ../kav-extension-kit/bin/kavx.js check extensions/dev-key
 
       - name: Build and verify the bundle
         working-directory: source
         run: |
-          node ../kav-extension-kit/bin/kavx.js bundle . --name "Transitous planner" --out "$RUNNER_TEMP/kav-transitous.kavb"
-          node ../kav-extension-kit/bin/kavx.js verify "$RUNNER_TEMP/kav-transitous.kavb"
-          cp "$RUNNER_TEMP/kav-transitous.kavb" "$GITHUB_WORKSPACE/kav-transitous.kavb"
+          node ../kav-extension-kit/bin/kavx.js bundle . --name "Gil's Extension" --out "$RUNNER_TEMP/Gils-Extension.kavb"
+          node ../kav-extension-kit/bin/kavx.js verify "$RUNNER_TEMP/Gils-Extension.kavb"
+          cp "$RUNNER_TEMP/Gils-Extension.kavb" "$GITHUB_WORKSPACE/Gils-Extension.kavb"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: kav-transitous-bundle
-          path: kav-transitous.kavb
+          name: Gils-Extension-bundle
+          path: Gils-Extension.kavb
