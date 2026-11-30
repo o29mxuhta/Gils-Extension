@@ -1,0 +1,24 @@
+{
+  "format": 1,
+  "name": "media",
+  "displayName": "Media",
+  "displayNameHe": "מדיה",
+  "version": "0.1.0",
+  "release": 1,
+  "minKav": 48,
+  "api": 5,
+  "icon": "icon.png",
+  "description": "Shows what is playing on the phone (Spotify, YouTube, SoundCloud) over the map while a trip is under way. Needs notification access for Kav dev. Personal use, untested on a device.",
+  "descriptionHe": "מציג מה מתנגן בטלפון (Spotify, YouTube, SoundCloud) מעל המפה בזמן נסיעה. דורש גישה להתראות עבור Kav dev.",
+  "native": { "dex": "classes.dex", "entry": "il.kavext.media.Media" },
+  "contributions": [
+    { "id": "banner", "capability": "part.nav.banner" }
+  ],
+  "reasons": {
+    "parts": {
+      "en": "Draws a small card under the step dots with the title and artist of what is playing; reads it through Android's notification access",
+      "he": "מצייר כרטיס קטן מתחת לנקודות השלבים עם שם השיר והאמן; קורא זאת דרך גישה להתראות של אנדרואיד"
+    }
+  },
+  "issues": "https://github.com/o29mxuhta/Gils-Extension/issues"
+}
