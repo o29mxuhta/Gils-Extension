@@ -36,6 +36,7 @@ public class Media implements KavExtension {
     private static final String[][] APPS = {
         {"com.spotify.music", "Spotify"},
         {"com.google.android.youtube", "YouTube"},
+        {"app.morphe.android.youtube", "YouTube Morphe"},
         {"com.google.android.apps.youtube.music", "YouTube Music"},
         {"com.soundcloud.android", "SoundCloud"},
     };
