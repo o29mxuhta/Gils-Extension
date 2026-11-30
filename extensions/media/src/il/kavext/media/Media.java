@@ -2,6 +2,10 @@ package il.kavext.media;
 
 import android.content.ComponentName;
 import android.content.Context;
+import android.content.Intent;
+import android.net.Uri;
+import android.provider.Settings;
+import android.widget.Button;
 import android.media.MediaMetadata;
 import android.media.session.MediaController;
 import android.media.session.MediaSessionManager;
@@ -39,6 +43,7 @@ public class Media implements KavExtension {
     @Override public void start(final Kav kav) {
         final Context app = kav.context();
         final Handler ui = new Handler(Looper.getMainLooper());
+        kav.settingsScreen((c, about) -> settings(c));
         kav.part("nav.banner", "replace", (Context c, String about) -> {
             final String[] now = current(app);
             if (now == null) return null;
@@ -126,5 +131,74 @@ public class Media implements KavExtension {
         col.addView(sub, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         row.addView(col, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         return row;
+    }
+
+    private static boolean granted(Context app) {
+        try {
+            String on = Settings.Secure.getString(app.getContentResolver(), "enabled_notification_listeners");
+            return on != null && on.contains(app.getPackageName() + "/" + LISTENER);
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    private static void open(Context c, Intent i) {
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        c.startActivity(i);
+    }
+
+    // The extension's own settings view: whether Kav may see what is playing, and the buttons to get there.
+    private static View settings(final Context c) {
+        final Context app = c.getApplicationContext();
+        float d = c.getResources().getDisplayMetrics().density;
+        LinearLayout col = new LinearLayout(c);
+        col.setOrientation(LinearLayout.VERTICAL);
+        int p = (int) (8 * d);
+        col.setPadding(p, p, p, p);
+        final TextView status = new TextView(c);
+        status.setTextSize(16);
+        status.setTextColor(0xFFFFFFFF);
+        status.setText(granted(app) ? "Notification access: on" : "Notification access: off (Media shows nothing until it is on)");
+        col.addView(status);
+        Button access = new Button(c);
+        access.setText("Open notification access for Kav media");
+        access.setOnClickListener(v -> {
+            try {
+                Intent i = new Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS);
+                i.putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME,
+                    new ComponentName(app.getPackageName(), LISTENER).flattenToString());
+                open(c, i);
+            } catch (RuntimeException e) {
+                try {
+                    open(c, new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
+                } catch (RuntimeException e2) {
+                    status.setText("Could not open the screen. Open it by hand: Settings, Notifications, Device & app notifications.");
+                }
+            }
+        });
+        col.addView(access);
+        Button info = new Button(c);
+        info.setText("Open this app's settings (Allow restricted settings)");
+        info.setOnClickListener(v -> {
+            try {
+                open(c, new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + app.getPackageName())));
+            } catch (RuntimeException e) {
+                status.setText("Could not open the app's settings.");
+            }
+        });
+        col.addView(info);
+        Button again = new Button(c);
+        again.setText("Check again");
+        again.setOnClickListener(v -> status.setText(granted(app) ? "Notification access: on" : "Notification access: off (Media shows nothing until it is on)"));
+        col.addView(again);
+        TextView help = new TextView(c);
+        help.setTextSize(13);
+        help.setTextColor(0xFFB0B0B8);
+        help.setText("Android only tells Kav what other apps play when Kav has notification access. It reads no notifications. "
+            + "If the switch is greyed out or you get a message that the setting is restricted (the app was installed from a file, not a store): "
+            + "open this app's settings, tap the three dots at the top right, choose Allow restricted settings, then come back and use the first button. "
+            + "If the screen does not list Kav media, it is under Settings, Notifications, Device & app notifications (Samsung: Settings, Apps, three dots, Special access).");
+        col.addView(help);
+        return col;
     }
 }
