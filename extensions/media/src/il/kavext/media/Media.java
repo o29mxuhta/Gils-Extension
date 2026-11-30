@@ -52,7 +52,7 @@ public class Media implements KavExtension {
         ui.post(new Runnable() {
             @Override public void run() {
                 String[] now = current(app);
-                String key = now == null ? "" : String.join("|", now) + (art == null ? "" : "|art" + art.getGenerationId());
+                String key = now == null ? "" : String.join("|", now) + (art == null ? "|noart" : "|art");
                 if (!key.equals(shown)) {
                     shown = key;
                     // Same name and place again: Kav asks for the view again where the part shows.
@@ -98,9 +98,19 @@ public class Media implements KavExtension {
         return null;
     }
 
+    private static boolean hebrew(String t) {
+        for (int i = 0; i < t.length(); i++) {
+            char ch = t.charAt(i);
+            if (ch >= 0x0590 && ch <= 0x05FF) return true;
+        }
+        return false;
+    }
+
     private static View view(Context c, String[] n) {
         float d = c.getResources().getDisplayMetrics().density;
+        boolean rtl = hebrew(n[1]) || hebrew(n[2]);
         LinearLayout row = new LinearLayout(c);
+        row.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(android.view.Gravity.CENTER_VERTICAL);
         if (art != null) {
@@ -122,11 +132,15 @@ public class Media implements KavExtension {
         title.setSingleLine(true);
         title.setEllipsize(android.text.TextUtils.TruncateAt.END);
         title.setTextColor(0xFFFFFFFF);
+        title.setTextDirection(rtl ? View.TEXT_DIRECTION_RTL : View.TEXT_DIRECTION_LTR);
+        title.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
         TextView sub = new TextView(c);
         sub.setText(n[2].isEmpty() ? n[0] : n[2] + " \u00B7 " + n[0]);
         sub.setTextSize(13);
         sub.setSingleLine(true);
         sub.setTextColor(0xFFB0B0B8);
+        sub.setTextDirection(rtl ? View.TEXT_DIRECTION_RTL : View.TEXT_DIRECTION_LTR);
+        sub.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
         col.addView(title, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         col.addView(sub, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         row.addView(col, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
