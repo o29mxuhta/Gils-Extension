@@ -16,6 +16,8 @@ import android.graphics.Bitmap;
 import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
+import android.graphics.Outline;
+import android.view.ViewOutlineProvider;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -156,6 +158,11 @@ public class Media implements KavExtension {
             ImageView img = new ImageView(c);
             img.setImageBitmap(art);
             img.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            final float rad = 10 * c.getResources().getDisplayMetrics().density;
+            img.setOutlineProvider(new ViewOutlineProvider() {
+                @Override public void getOutline(View v, Outline o) { o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), rad); }
+            });
+            img.setClipToOutline(true);
             box.addView(img, new FrameLayout.LayoutParams(side, side, android.view.Gravity.START | android.view.Gravity.CENTER_VERTICAL));
         }
 
