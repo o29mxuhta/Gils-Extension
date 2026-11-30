@@ -27,7 +27,9 @@ import kav.kavapp.api.KavExtension;
 //    answers the request with no network at all, and a kept shape of any age answers it when the server can't be
 //    reached, so a line opened offline no longer falls back to straight stop-to-stop lines.
 //  - line/: when the line has no more service today, by the weekly timetable Kav keeps on the phone (no network
-//    needed to tell), the request is answered empty without asking the server.
+//    needed to tell), the request is answered without asking the server: no buses, but the line's routes as the
+//    server last listed them (kept from the last answer), so the page still finds the route's kept road shape and
+//    draws it. A line/ request that fails (no internet) is answered the same way from the kept routes.
 //
 // The timetable is read from Kav's loaded Net by reflection; anything an update renames turns the gating off
 // rather than breaking Kav.
@@ -41,6 +43,7 @@ public class ExtraPrivacy implements KavExtension {
 
     private Kav kav;
     private File shapesDir;
+    private File linesDir;
 
     private volatile boolean offlineShapes = true;
     private volatile boolean serviceHours = true;
@@ -60,6 +63,7 @@ public class ExtraPrivacy implements KavExtension {
     @Override public void start(Kav kav) {
         this.kav = kav;
         shapesDir = new File(kav.context().getFilesDir(), "extra-privacy/shapes");
+        linesDir = new File(kav.context().getFilesDir(), "extra-privacy/lines");
         readSettings(kav.settings());
         kav.onSettings(this::readSettings);
         try {
@@ -86,21 +90,26 @@ public class ExtraPrivacy implements KavExtension {
                 String body = readShape(cacheFile(path, args), shapeMaxAgeMs);
                 if (body != null) { served.set(body); call.setResult(body); }
             } else if (path.startsWith("line/") && serviceHours && outOfService(decode(path.substring(5)))) {
-                call.setResult(EMPTY_AREA);
+                String body = areaOf(readShape(cacheFile(linesDir, path, args), shapeMaxAgeMs));
+                if (body == null) body = EMPTY_AREA; else served.set(body);
+                call.setResult(body);
             }
         }, call -> {
             try {
                 Object[] args = call.args();
                 if (args == null || args.length == 0 || !(args[0] instanceof String)) return;
                 String path = (String) args[0];
-                if (!path.startsWith("shape/") || !offlineShapes) return;
+                boolean shape = path.startsWith("shape/"), line = path.startsWith("line/");
+                if (!(shape || line) || !offlineShapes) return;
+                File f = cacheFile(shape ? shapesDir : linesDir, path, args);
                 Object r = call.result();
                 if (r instanceof String) {
                     String body = (String) r;
                     if (body.equals(served.get())) return;
-                    writeShape(cacheFile(path, args), body);
+                    if (shape) writeShape(f, body); else writeLines(f, body);
                 } else if (call.error() != null) {
-                    String body = readShape(cacheFile(path, args), -1);
+                    String body = readShape(f, -1);
+                    if (line) body = areaOf(body);
                     if (body != null) call.setResult(body);
                 }
             } finally {
@@ -121,9 +130,9 @@ public class ExtraPrivacy implements KavExtension {
     }
 
     // One file per shape request path and server, under Kav's files dir.
-    private File cacheFile(String path, Object[] args) {
+    private File cacheFile(File dir, String path, Object[] args) {
         String at = args.length > 2 && args[2] instanceof String ? (String) args[2] : "";
-        return new File(shapesDir, path.replace('/', '_') + "_" + at.hashCode() + ".json");
+        return new File(dir, path.replace('/', '_') + "_" + at.hashCode() + ".json");
     }
 
     // A kept shape's body, null when there is none or it's too old (maxAgeMs < 0 takes any age).
@@ -145,6 +154,22 @@ public class ExtraPrivacy implements KavExtension {
             if (dir != null) dir.mkdirs();
             Files.write(f.toPath(), body.getBytes(StandardCharsets.UTF_8));
         } catch (Throwable ignored) { }
+    }
+
+    // Of a line/ answer only its routes ("lines": their ids and names) are kept: the buses are of that moment.
+    private void writeLines(File f, String body) {
+        try {
+            JSONObject lines = new JSONObject(body).optJSONObject("lines");
+            if (lines == null || lines.length() == 0) return;
+            File dir = f.getParentFile();
+            if (dir != null) dir.mkdirs();
+            Files.write(f.toPath(), lines.toString().getBytes(StandardCharsets.UTF_8));
+        } catch (Throwable ignored) { }
+    }
+
+    // A line/ answer with no buses and the kept routes, null when none are kept.
+    private static String areaOf(String keptLines) {
+        return keptLines == null ? null : "{\"v\":[],\"lines\":" + keptLines + ",\"next\":0}";
     }
 
     private static String decode(String s) {
