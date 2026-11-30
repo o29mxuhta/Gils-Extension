@@ -109,41 +109,52 @@ public class Media implements KavExtension {
     private static View view(Context c, String[] n) {
         float d = c.getResources().getDisplayMetrics().density;
         boolean rtl = hebrew(n[1]) || hebrew(n[2]);
+        int dir = rtl ? View.TEXT_DIRECTION_RTL : View.TEXT_DIRECTION_LTR;
+        int side = (int) (48 * d);
+        // Children in order: art, the song's text, the play/pause mark. A left-to-right row has the art on the left and
+        // the mark at the right edge; a right-to-left row (Hebrew) is the mirror.
         LinearLayout row = new LinearLayout(c);
-        row.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        row.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
         if (art != null) {
             ImageView img = new ImageView(c);
             img.setImageBitmap(art);
             img.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            int s = (int) (48 * d);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(s, s);
-            lp.setMarginEnd((int) (12 * d));
-            row.addView(img, lp);
+            row.addView(img, new LinearLayout.LayoutParams(side, side));
+        } else {
+            row.addView(new View(c), new LinearLayout.LayoutParams(side, side));
         }
         LinearLayout col = new LinearLayout(c);
         col.setOrientation(LinearLayout.VERTICAL);
+        col.setGravity(android.view.Gravity.CENTER);
         int p = (int) (4 * d);
         col.setPadding(p, p, p, p);
         TextView title = new TextView(c);
-        title.setText((n[3].equals("playing") ? "\u25B6  " : "\u23F8  ") + n[1]);
+        title.setText(n[1]);
         title.setTextSize(16);
         title.setSingleLine(true);
         title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        title.setGravity(android.view.Gravity.CENTER);
         title.setTextColor(0xFFFFFFFF);
-        title.setTextDirection(rtl ? View.TEXT_DIRECTION_RTL : View.TEXT_DIRECTION_LTR);
-        title.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
+        title.setTextDirection(dir);
         TextView sub = new TextView(c);
         sub.setText(n[2].isEmpty() ? n[0] : n[2] + " \u00B7 " + n[0]);
         sub.setTextSize(13);
         sub.setSingleLine(true);
+        sub.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        sub.setGravity(android.view.Gravity.CENTER);
         sub.setTextColor(0xFFB0B0B8);
-        sub.setTextDirection(rtl ? View.TEXT_DIRECTION_RTL : View.TEXT_DIRECTION_LTR);
-        sub.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
+        sub.setTextDirection(dir);
         col.addView(title, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         col.addView(sub, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         row.addView(col, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView mark = new TextView(c);
+        mark.setText(n[3].equals("playing") ? "\u25B6" : "\u23F8");
+        mark.setTextSize(22);
+        mark.setTextColor(0xFFFFFFFF);
+        mark.setGravity(android.view.Gravity.CENTER);
+        row.addView(mark, new LinearLayout.LayoutParams(side, side));
         return row;
     }
 
