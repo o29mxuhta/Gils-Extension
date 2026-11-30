@@ -1,18 +1,25 @@
-# Builds the bundle of every extension under extensions/ and attaches it to a GitHub Release when a tag is pushed
-# (git tag v1 && git push origin v1). Kav reads the latest release's bundle at its next check.
+# Builds the bundle of every extension under extensions/ and attaches it to a GitHub Release.
+#
+# Run it by hand from the Actions tab with the tag to release (v4, v5, ...): the run creates and pushes the tag
+# with GitHub's own token (which does not start other workflows) and makes the release. Pushing a tag yourself
+# (git tag v9 && git push origin v9) also works and is the older way. Kav reads the latest release's bundle at
+# its next check.
 #
 # The extensions are Kotlin or Java: they need a JDK and the Android SDK, which GitHub's Ubuntu runner has, and the Kotlin
 # compiler, which this downloads. It checks out the Kav extension kit from github.com/ImNoammm/kav-extension-kit beside
 # this repository and runs its kavx (the kit has no dependencies). Until the kit is published there, this workflow
 # fails and the bundle is built and released by hand (README, "Releasing").
-#
-# UNTESTED ON GITHUB: its commands were run by hand on a computer, but it has not run on GitHub yet. Read its first
-# run's log.
 name: Release
 
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag to release (v4, v5, ...), created on this run
+        required: true
+        type: string
 
 permissions:
   contents: write
@@ -21,6 +28,8 @@ jobs:
   release:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -46,11 +55,24 @@ jobs:
         run: |
           node ../kav-extension-kit/bin/kavx.js check extensions/transitous-planner
           node ../kav-extension-kit/bin/kavx.js check extensions/dev-key
+          node ../kav-extension-kit/bin/kavx.js check extensions/accessibility
+          node ../kav-extension-kit/bin/kavx.js check extensions/extra-privacy
           node ../kav-extension-kit/bin/kavx.js bundle . --name "${{ github.event.repository.name }}" --out "$RUNNER_TEMP/${{ github.event.repository.name }}.kavb"
           node ../kav-extension-kit/bin/kavx.js verify "$RUNNER_TEMP/${{ github.event.repository.name }}.kavb"
+
+      - name: Tag it
+        if: github.event_name == 'workflow_dispatch'
+        working-directory: source
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag "$TAG"
+          git push "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" "$TAG"
 
       - name: Release it
         working-directory: source
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP/${{ github.event.repository.name }}.kavb" --verify-tag --title "$GITHUB_REF_NAME" --generate-notes
+        run: |
+          gh release create "$TAG" "$RUNNER_TEMP/${{ github.event.repository.name }}.kavb" --verify-tag --title "$TAG" --generate-notes ||
+            gh release upload "$TAG" "$RUNNER_TEMP/${{ github.event.repository.name }}.kavb" --clobber
