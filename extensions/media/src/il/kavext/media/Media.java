@@ -39,6 +39,7 @@ public class Media implements KavExtension {
 
     private String shown = "";
     private static Bitmap art;
+    private static MediaController ctl;
 
     @Override public void start(final Kav kav) {
         final Context app = kav.context();
@@ -86,6 +87,7 @@ public class Media implements KavExtension {
                 if (b == null) b = md.getBitmap(MediaMetadata.METADATA_KEY_ART);
                 if (b == null) b = md.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON);
                 art = b;
+                ctl = mc;
                 CharSequence artist = md.getText(MediaMetadata.METADATA_KEY_ARTIST);
                 return new String[] {label, title.toString(), artist == null ? "" : artist.toString(),
                     st == PlaybackState.STATE_PLAYING ? "playing" : "paused"};
@@ -150,7 +152,19 @@ public class Media implements KavExtension {
         col.addView(sub, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         row.addView(col, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         TextView mark = new TextView(c);
-        mark.setText(n[3].equals("playing") ? "\u25B6" : "\u23F8");
+        final boolean playing = n[3].equals("playing");
+        // The button shows what a tap does: pause while playing, play while paused.
+        mark.setText(playing ? "\u275A\u275A" : "\u25B6");
+        mark.setClickable(true);
+        mark.setOnClickListener(v -> {
+            try {
+                MediaController m = ctl;
+                if (m == null) return;
+                if (playing) m.getTransportControls().pause(); else m.getTransportControls().play();
+            } catch (RuntimeException e) {
+                // the player went away: the next check draws nothing or the new state
+            }
+        });
         mark.setTextSize(22);
         mark.setTextColor(0xFFFFFFFF);
         mark.setGravity(android.view.Gravity.CENTER);
