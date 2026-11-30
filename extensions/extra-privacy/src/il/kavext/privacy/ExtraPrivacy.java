@@ -87,7 +87,7 @@ public class ExtraPrivacy implements KavExtension {
             String path = (String) args[0];
             if (path.startsWith("shape/")) {
                 if (!offlineShapes) return;
-                String body = readShape(cacheFile(path, args), shapeMaxAgeMs);
+                String body = readShape(cacheFile(shapesDir, path, args), shapeMaxAgeMs);
                 if (body != null) { served.set(body); call.setResult(body); }
             } else if (path.startsWith("line/") && serviceHours && outOfService(decode(path.substring(5)))) {
                 String body = areaOf(readShape(cacheFile(linesDir, path, args), shapeMaxAgeMs));
