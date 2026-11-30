@@ -14,6 +14,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.graphics.Bitmap;
 import android.view.View;
+import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
@@ -113,25 +114,16 @@ public class Media implements KavExtension {
         boolean rtl = hebrew(n[1]) || hebrew(n[2]);
         int dir = rtl ? View.TEXT_DIRECTION_RTL : View.TEXT_DIRECTION_LTR;
         int side = (int) (48 * d);
-        // Children in order: art, the song's text, the play/pause mark. A left-to-right row has the art on the left and
-        // the mark at the right edge; a right-to-left row (Hebrew) is the mirror.
-        LinearLayout row = new LinearLayout(c);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        row.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
-        if (art != null) {
-            ImageView img = new ImageView(c);
-            img.setImageBitmap(art);
-            img.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            row.addView(img, new LinearLayout.LayoutParams(side, side));
-        } else {
-            row.addView(new View(c), new LinearLayout.LayoutParams(side, side));
-        }
+        int gap = (int) (8 * d);
+        // The art sits at the start edge, the button at the end edge (a Hebrew banner is the mirror), and the song's text
+        // is centered on the whole box, with room kept clear of both so nothing overlaps.
+        FrameLayout box = new FrameLayout(c);
+        box.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+        box.setMinimumHeight(side + 2 * gap);
+
         LinearLayout col = new LinearLayout(c);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setGravity(android.view.Gravity.CENTER);
-        int p = (int) (4 * d);
-        col.setPadding(p, p, p, p);
         TextView title = new TextView(c);
         title.setText(n[1]);
         title.setTextSize(16);
@@ -150,11 +142,26 @@ public class Media implements KavExtension {
         sub.setTextDirection(dir);
         col.addView(title, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         col.addView(sub, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        row.addView(col, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        FrameLayout.LayoutParams cp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+            android.view.Gravity.CENTER);
+        cp.setMarginStart(side + gap);
+        cp.setMarginEnd(side + gap);
+        box.addView(col, cp);
+
+        if (art != null) {
+            ImageView img = new ImageView(c);
+            img.setImageBitmap(art);
+            img.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            box.addView(img, new FrameLayout.LayoutParams(side, side, android.view.Gravity.START | android.view.Gravity.CENTER_VERTICAL));
+        }
+
         TextView mark = new TextView(c);
         final boolean playing = n[3].equals("playing");
         // The button shows what a tap does: pause while playing, play while paused.
         mark.setText(playing ? "\u275A\u275A" : "\u25B6");
+        mark.setTextSize(22);
+        mark.setTextColor(0xFFFFFFFF);
+        mark.setGravity(android.view.Gravity.CENTER);
         mark.setClickable(true);
         mark.setOnClickListener(v -> {
             try {
@@ -165,11 +172,8 @@ public class Media implements KavExtension {
                 // the player went away: the next check draws nothing or the new state
             }
         });
-        mark.setTextSize(22);
-        mark.setTextColor(0xFFFFFFFF);
-        mark.setGravity(android.view.Gravity.CENTER);
-        row.addView(mark, new LinearLayout.LayoutParams(side, side));
-        return row;
+        box.addView(mark, new FrameLayout.LayoutParams(side, side, android.view.Gravity.END | android.view.Gravity.CENTER_VERTICAL));
+        return box;
     }
 
     private static boolean granted(Context app) {
