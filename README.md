@@ -12,6 +12,8 @@ The extension comes in off: switch it on. Needs Kav 5.2 or newer (API 5).
 | Extension | What it does |
 |---|---|
 | Transitous planner | Plans trips with [Transitous](https://transitous.org) (MOTIS 2) in a results tab of its own beside Kav's, using Israel's ministry timetable. Scheduled times only: no live times, fares or alerts. |
+| Dev Key | For development purposes: a settings field for a Kav server key, kept only on the phone. |
+| Extra Privacy (אקסטרה פרטיות) | Fewer requests to Kav's server from a line's page: route shapes are kept on the phone and drawn from there (offline too), and Kav doesn't ask for a line's live bus positions while the line has no more service today. Hooks Kav's own request method, so a Kav update can break it. Needs Kav 5.1 or newer. |
 
 A search sends its start and end points and the time to `api.transitous.org`, and your phone's address as any request
 does. It does not go to Kav's server. A route with a line or stop that has no ministry number is left out, not shown wrong.
@@ -23,10 +25,10 @@ Problems go to this repository's issues, not to Kav.
 
 ## For developers
 
-One extension in `extensions/transitous-planner/`: its `manifest.json` and Java under `src/`. The kit's `kavx` builds it
-into a bundle (`.kavb`). `.github/workflows/check.yml` builds and checks it on every push; pushing a tag (`v1`) runs
-`.github/workflows/release.yml`, which builds it again and attaches the bundle to a GitHub Release. Raise `release` and
-`version` in the manifest first.
+One folder per extension in `extensions/`: its `manifest.json` and Java or Kotlin under `src/`. The kit's `kavx` builds
+them into one bundle (`.kavb`). `.github/workflows/check.yml` builds and checks them on every push; running
+`.github/workflows/release.yml` from the Actions tab with a tag (or pushing one, `git tag v1 && git push origin v1`)
+builds them again and attaches the bundle to a GitHub Release. Raise `release` and `version` in the manifest first.
 
 ## License
 
