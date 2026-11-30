@@ -120,6 +120,10 @@ public class Media implements KavExtension {
         FrameLayout box = new FrameLayout(c);
         box.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
         box.setMinimumHeight(side + 2 * gap);
+        // Kav's card wraps its view, and a card in a right-to-left screen puts a narrow view at the right: take the whole
+        // width, so the art and the button sit at the box's own edges.
+        box.setLayoutParams(new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        box.setMinimumWidth(c.getResources().getDisplayMetrics().widthPixels - (int) (80 * d));
 
         LinearLayout col = new LinearLayout(c);
         col.setOrientation(LinearLayout.VERTICAL);
