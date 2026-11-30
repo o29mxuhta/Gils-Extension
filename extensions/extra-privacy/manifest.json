@@ -1,0 +1,29 @@
+{
+  "format": 1,
+  "name": "extra-privacy",
+  "displayName": "Extra Privacy",
+  "displayNameHe": "אקסטרה פרטיות",
+  "version": "1.0.0",
+  "release": 1,
+  "minKav": 47,
+  "api": 4,
+  "description": "Fewer requests to Kav's server from a line's page. The road shape of a line you opened is kept on the phone and drawn from there, with no request, until it is as many days old as you set; and an old kept shape still shows when the server can't be reached, so a line opened offline no longer jumps stop to stop. And while a line has no more service today, by the timetable on the phone, Kav doesn't ask for its live bus positions at all. Hooks Kav's own request method, so a Kav update can break it; the switches are here if that happens.",
+  "descriptionHe": "פחות בקשות לשרת של Kav ממסך של קו. צורת המסלול של קו שפתחת נשמרת בטלפון ומוצגת ממנה, בלי בקשה, עד שחולפים מספר הימים שקבעת; וגם צורה ישנה מוצגת כשאי אפשר להגיע לשרת, כך שקו שנפתח בלי אינטרנט כבר לא קופץ בין תחנות. וכשלקו כבר אין שירות היום, לפי לוח הזמנים שבטלפון, Kav בכלל לא מבקש את מיקומי האוטובוסים בזמן אמת. התוסף נתלה על שיטת הבקשות של Kav עצמו, ולכן עדכון של Kav עלול לשבור אותו; אם זה קורה, הכפתורים כאן.",
+  "native": { "dex": "classes.dex", "entry": "il.kavext.privacy.ExtraPrivacy" },
+  "contributions": [
+    { "id": "requests", "capability": "hooks" }
+  ],
+  "hooks": [
+    { "class": "uk.noammm.kav.data.KavLive", "method": "get", "params": ["java.lang.String", "boolean", "java.lang.String"] }
+  ],
+  "settings": [
+    { "key": "offline_shapes", "type": "toggle", "default": true,
+      "label": { "en": "Keep route shapes on the phone", "he": "שמירת צורת המסלול בטלפון" } },
+    { "key": "shape_days", "type": "number", "min": 1, "max": 365, "default": 30,
+      "label": { "en": "Ask the server again for a kept shape after", "he": "לבקש שוב מהשרת צורה שמורה אחרי" },
+      "unit": { "en": "days", "he": "ימים" } },
+    { "key": "service_hours", "type": "toggle", "default": true,
+      "label": { "en": "Live bus positions only while the line runs", "he": "מיקומי אוטובוסים בזמן אמת רק כשהקו פעיל" } }
+  ],
+  "issues": "https://github.com/o29mxuhta/Gils-Extension/issues"
+}
