@@ -166,13 +166,29 @@ public class Media implements KavExtension {
             box.addView(img, new FrameLayout.LayoutParams(side, side, android.view.Gravity.START | android.view.Gravity.CENTER_VERTICAL));
         }
 
-        TextView mark = new TextView(c);
         final boolean playing = n[3].equals("playing");
-        // The button shows what a tap does: pause while playing, play while paused.
-        mark.setText(playing ? "\u275A\u275A" : "\u25B6");
-        mark.setTextSize(22);
-        mark.setTextColor(0xFFFFFFFF);
-        mark.setGravity(android.view.Gravity.CENTER);
+        // The button shows what a tap does: pause bars while playing, play triangle while paused. Drawn at a fixed size
+        // (about 29dp wide and 31dp high, two bars of 13dp with a 3dp gap) so it matches Gil's chosen pause icon.
+        final float dd = d;
+        View mark = new View(c) {
+            @Override protected void onDraw(android.graphics.Canvas cv) {
+                android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+                p.setColor(0xFFFFFFFF);
+                float w = 29 * dd, h = 31 * dd;
+                float x0 = (getWidth() - w) / 2f, y0 = (getHeight() - h) / 2f;
+                if (playing) {
+                    cv.drawRect(x0, y0, x0 + 13 * dd, y0 + h, p);
+                    cv.drawRect(x0 + 16 * dd, y0, x0 + w, y0 + h, p);
+                } else {
+                    android.graphics.Path t = new android.graphics.Path();
+                    t.moveTo(x0 + 2 * dd, y0);
+                    t.lineTo(x0 + w, y0 + h / 2f);
+                    t.lineTo(x0 + 2 * dd, y0 + h);
+                    t.close();
+                    cv.drawPath(t, p);
+                }
+            }
+        };
         mark.setClickable(true);
         mark.setOnClickListener(v -> {
             try {
