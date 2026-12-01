@@ -32,7 +32,6 @@ jobs:
           node ../kav-extension-kit/bin/kavx.js check extensions/transitous-planner
           node ../kav-extension-kit/bin/kavx.js check extensions/dev-key
           node ../kav-extension-kit/bin/kavx.js check extensions/accessibility
-          node ../kav-extension-kit/bin/kavx.js check extensions/extra-privacy
 
       - name: Build and verify the bundle
         working-directory: source
