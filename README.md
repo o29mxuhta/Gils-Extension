@@ -13,7 +13,6 @@ The extension comes in off: switch it on. Needs Kav 5.2 or newer (API 5).
 |---|---|
 | Transitous planner | Plans trips with [Transitous](https://transitous.org) (MOTIS 2) in a results tab of its own beside Kav's, using Israel's ministry timetable. Scheduled times only: no live times, fares or alerts. |
 | Dev Key | For development purposes: a settings field for a Kav server key, kept only on the phone. |
-| Extra Privacy (אקסטרה פרטיות) | Fewer requests to Kav's server from a line's page: route shapes are kept on the phone and drawn from there (offline too), and Kav doesn't ask for a line's live bus positions while the line has no more service today. Hooks Kav's own request method, so a Kav update can break it. Needs Kav 5.1 or newer. |
 | Accessibility (נגישות) | One-handed map zoom: double-tap the map, keep the finger down on the second tap and slide up to zoom in or down to zoom out. Works by watching touches that start on a map and handing a pinch to Kav. Not yet tested on a device. Needs Kav 5.2 or newer. |
 
 A search sends its start and end points and the time to `api.transitous.org`, and your phone's address as any request
