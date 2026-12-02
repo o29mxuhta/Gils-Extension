@@ -1,0 +1,24 @@
+{
+  "format": 1,
+  "name": "israel-rail-board",
+  "displayName": "Israel Railways boards",
+  "displayNameHe": "לוחות רכבת ישראל",
+  "version": "1.0.0",
+  "release": 1,
+  "minKav": 48,
+  "api": 5,
+  "description": "Train stop boards from Israel Railways' own timetable service, as stops of their own beside Kav's: each train's platform and delay in minutes as the railway reports them. Israel Railways gives a train's place only as the last and next station, so there is no map position. Opening a station asks rail-api.rail.co.il, with the public key its website sends, and your phone's address as any request does, not Kav's server. Kav's own train stops and live times are not replaced and stay as they are.",
+  "descriptionHe": "לוחות תחנה לרכבות מנתוני רכבת ישראל עצמה, כתחנות נפרדות לצד אלה של Kav: הרציף והאיחור בדקות של כל רכבת כפי שרכבת ישראל מדווחת. רכבת ישראל נותנת את מיקום הרכבת רק כתחנה אחרונה וכתחנה הבאה, ולכן אין מיקום על המפה. פתיחת תחנה פונה אל rail-api.rail.co.il עם המפתח הציבורי שהאתר שלה שולח, וכתובת הטלפון כמו בכל בקשה, לא אל השרת של Kav. התחנות והזמנים של Kav עצמו לא מוחלפים ונשארים כפי שהם.",
+  "native": { "dex": "classes.dex", "entry": "il.kavext.israelrail.IsraelRail" },
+  "permissions": ["internet"],
+  "contributions": [
+    { "id": "boards", "capability": "board.provide" }
+  ],
+  "reasons": {
+    "board.provide": {
+      "en": "Shows Israel Railways' trains with platform and delay at its stations, and asks rail-api.rail.co.il when you open one",
+      "he": "מציג את רכבות רכבת ישראל עם רציף ואיחור בתחנותיה, ופונה אל rail-api.rail.co.il כשפותחים תחנה"
+    }
+  },
+  "issues": "https://github.com/o29mxuhta/Gils-Extension/issues"
+}

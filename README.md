@@ -14,6 +14,7 @@ The extension comes in off: switch it on. Needs Kav 5.2 or newer (API 5).
 | Transitous planner | Plans trips with [Transitous](https://transitous.org) (MOTIS 2) in a results tab of its own beside Kav's, using Israel's ministry timetable. Scheduled times only: no live times, fares or alerts. |
 | Dev Key | For development purposes: a settings field for a Kav server key, kept only on the phone. |
 | Accessibility (נגישות) | One-handed map zoom: double-tap the map, keep the finger down on the second tap and slide up to zoom in or down to zoom out. Works by watching touches that start on a map and handing a pinch to Kav. Not yet tested on a device. Needs Kav 5.2 or newer. |
+| Israel Railways boards (לוחות רכבת ישראל) | Train stop boards from Israel Railways' own timetable service, as stations of their own beside Kav's: each train's platform and delay in minutes. No map position (the railway gives only the last and next station). Kav's own train stops and live times are not replaced. Asks `rail-api.rail.co.il` with the public key its website sends, so it is Israel Railways' service you are using, not Kav's. Not yet tested on a device. |
 
 A search sends its start and end points and the time to `api.transitous.org`, and your phone's address as any request
 does. It does not go to Kav's server. A route with a line or stop that has no ministry number is left out, not shown wrong.
