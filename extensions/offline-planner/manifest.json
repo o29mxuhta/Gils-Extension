@@ -7,12 +7,19 @@
   "release": 1,
   "minKav": 48,
   "api": 5,
-  "description": "Plans trips on your phone, with no server, in a results tab of its own beside Kav's. It reads Kav's weekly timetable file (the same public file Kav downloads from GitHub, checked against its published checksum), keeps a copy, and refreshes it weekly when you are online. Routes show scheduled times only: no live times, fares or alerts. Walking legs are straight lines between points, and changes between nearby stops are walked the same way. A search never leaves the phone.",
-  "descriptionHe": "מתכנן נסיעות בטלפון עצמו, בלי שרת, בלשונית משלו בתוצאות לצד זו של Kav. הוא קורא את קובץ לוח הזמנים השבועי של Kav (אותו קובץ ציבורי ש-Kav מורידה מ-GitHub, ונבדק מול סכום הבקרה שפורסם), שומר עותק ומרענן אותו פעם בשבוע כשיש אינטרנט. המסלולים מראים זמנים מתוכננים בלבד: בלי זמן אמת, תעריפים או התראות. קטעי הליכה הם קווים ישרים בין נקודות, והחלפות בין תחנות קרובות נעשות ברגל באותו אופן. חיפוש לא יוצא מהטלפון.",
+  "description": "Plans trips on your phone, with no server, in a results tab of its own beside Kav's. It reads Kav's weekly timetable file (the same public file Kav downloads from GitHub, checked against its published checksum), keeps a copy, and refreshes it weekly when you are online. Routes show scheduled times only: no live times, fares or alerts. Walking legs are straight lines between points, and changes between nearby stops are walked the same way. A search never leaves the phone. An optional Offline mode switch (in this extension's settings) hides every other planner's tab while it is on, so no search is sent to any server.",
+  "descriptionHe": "מתכנן נסיעות בטלפון עצמו, בלי שרת, בלשונית משלו בתוצאות לצד זו של Kav. הוא קורא את קובץ לוח הזמנים השבועי של Kav (אותו קובץ ציבורי ש-Kav מורידה מ-GitHub, ונבדק מול סכום הבקרה שפורסם), שומר עותק ומרענן אותו פעם בשבוע כשיש אינטרנט. המסלולים מראים זמנים מתוכננים בלבד: בלי זמן אמת, תעריפים או התראות. קטעי הליכה הם קווים ישרים בין נקודות, והחלפות בין תחנות קרובות נעשות ברגל באותו אופן. חיפוש לא יוצא מהטלפון. מתג אופציונלי \"מצב לא מקוון\" (בהגדרות התוסף) מסתיר את הלשוניות של כל שאר המתכננים כל עוד הוא דולק, כך שלא נשלח חיפוש לשום שרת.",
   "native": { "dex": "classes.dex", "entry": "il.kavext.offline.OfflinePlanner" },
   "permissions": ["internet"],
   "contributions": [
-    { "id": "planner", "capability": "plan.provide" }
+    { "id": "planner", "capability": "plan.provide" },
+    { "id": "tabs", "capability": "hooks" }
+  ],
+  "hooks": [
+    { "class": "uk.noammm.kav.data.KavPlan", "method": "plannerTabs", "params": [] }
+  ],
+  "settings": [
+    { "key": "offline_mode", "type": "toggle", "label": { "en": "Offline mode: show only this planner's tab", "he": "מצב לא מקוון: להציג רק את הלשונית של המתכנן הזה" }, "default": false }
   ],
   "reasons": {
     "plan.provide": {
