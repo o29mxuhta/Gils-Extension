@@ -1,21 +1,27 @@
 {
   "format": 1,
   "name": "lime",
-  "displayName": "Open Lime",
-  "displayNameHe": "פתיחת ליים",
-  "version": "1.0.0",
-  "release": 1,
+  "displayName": "App button (Lime)",
+  "displayNameHe": "כפתור אפליקציה (ליים)",
+  "version": "1.1.0",
+  "release": 2,
   "minKav": 48,
   "api": 5,
-  "description": "A small floating button over the navigation map while you follow a trip. One tap opens the Lime app, or its Play Store page if Lime isn't installed. The button wears Lime's icon, read from the installed app (nothing of Lime's is bundled); without it a lemon is drawn. No internet use; nothing is collected or sent.",
-  "descriptionHe": "כפתור צף קטן מעל מפת הניווט בזמן שאתה עוקב אחרי נסיעה. לחיצה אחת פותחת את אפליקציית ליים, או את דף החנות שלה אם ליים לא מותקנת. הכפתור מציג את הסמל של ליים, שנקרא מהאפליקציה המותקנת (שום דבר של ליים לא מצורף); בלעדיו מצויר לימון. בלי שימוש באינטרנט; שום דבר לא נאסף או נשלח.",
+  "description": "A small floating button over the navigation map while you follow a trip. One tap opens an app you choose, Lime by default. It starts the app by its package name, which works even though Android hides other apps from Kav; if that fails it tries the deeplink you set, and last the app's Play Store page. The button is a lemon on black for Lime, or the first letter of the label on black for another app. Settings: the app's package name, a label, an optional deeplink, and whether to show the button only while you follow a trip. No internet use; nothing is collected or sent.",
+  "descriptionHe": "כפתור צף קטן מעל מפת הניווט בזמן שאתה עוקב אחרי נסיעה. לחיצה אחת פותחת אפליקציה לבחירתך, ליים כברירת מחדל. הוא מפעיל את האפליקציה לפי שם החבילה שלה, וזה עובד גם כשאנדרואיד מסתיר אפליקציות מ-Kav; אם זה נכשל הוא מנסה את הקישור העמוק שהגדרת, ולבסוף את דף האפליקציה בחנות. הכפתור הוא לימון על רקע שחור עבור ליים, או האות הראשונה של התווית על רקע שחור עבור אפליקציה אחרת. הגדרות: שם החבילה של האפליקציה, תווית, קישור עמוק אופציונלי, והאם להציג את הכפתור רק בזמן מעקב אחרי נסיעה. בלי שימוש באינטרנט; שום דבר לא נאסף או נשלח.",
   "native": {
     "dex": "classes.dex",
     "entry": "il.kavext.lime.LimeOpen"
   },
   "contributions": [
-    { "id": "overlay", "capability": "part.screen.overlay" },
-    { "id": "trip", "capability": "trips.follow" }
+    {
+      "id": "overlay",
+      "capability": "part.screen.overlay"
+    },
+    {
+      "id": "trip",
+      "capability": "trips.follow"
+    }
   ],
   "reasons": {
     "parts": {
@@ -27,5 +33,47 @@
       "he": "מציג את הכפתור רק בזמן שאתה עוקב אחרי נסיעה והניווט פתוח"
     }
   },
-  "issues": "https://github.com/o29mxuhta/Gils-Extension/issues"
+  "issues": "https://github.com/o29mxuhta/Gils-Extension/issues",
+  "settings": [
+    {
+      "key": "package",
+      "type": "text",
+      "label": {
+        "en": "App package name",
+        "he": "שם החבילה של האפליקציה"
+      },
+      "maxLength": 100,
+      "default": "com.limebike"
+    },
+    {
+      "key": "label",
+      "type": "text",
+      "label": {
+        "en": "Label (its first letter is drawn for apps other than Lime)",
+        "he": "תווית (האות הראשונה שלה מצוירת לאפליקציות שאינן ליים)"
+      },
+      "maxLength": 30,
+      "default": "Lime"
+    },
+    {
+      "key": "deeplink",
+      "type": "text",
+      "label": {
+        "en": "Deeplink (optional, tried if opening the app directly fails)",
+        "he": "קישור עמוק (אופציונלי, נוסה אם פתיחה ישירה נכשלת)"
+      },
+      "maxLength": 500,
+      "default": ""
+    },
+    {
+      "key": "only_in_trip",
+      "type": "toggle",
+      "label": {
+        "en": "Show only while following a trip",
+        "he": "להציג רק בזמן מעקב אחרי נסיעה"
+      },
+      "default": true
+    }
+  ],
+  "adds": []
 }
