@@ -3,11 +3,11 @@
   "name": "lime",
   "displayName": "App button (Lime)",
   "displayNameHe": "כפתור אפליקציה (ליים)",
-  "version": "1.2.0",
-  "release": 3,
+  "version": "1.3.0",
+  "release": 4,
   "minKav": 48,
   "api": 5,
-  "description": "A small floating button over the navigation map while you follow a trip. One tap opens an app you choose, Lime by default. It starts the app by its package name, which works even though Android hides other apps from Kav; if that fails it tries the deeplink you set, and last the app's Play Store page. The button is a lemon on black for Lime, or the first letter of the label on black for another app. Settings: the app's package name, a label, an optional deeplink, and whether to show the button only while you follow a trip. No internet use; nothing is collected or sent.",
+  "description": "A small floating button over the navigation map while you follow a trip, on the cards with a walking leg (Start and Walk). One tap opens an app you choose, Lime by default. It starts the app by its package name, which works even though Android hides other apps from Kav; if that fails it tries the deeplink you set, and last the app's Play Store page. The button is a lemon on black for Lime, or the first letter of the label on black for another app. Settings: the app's package name, a label, an optional deeplink, and whether to show the button only while you follow a trip. No internet use; nothing is collected or sent.",
   "descriptionHe": "כפתור צף קטן מעל מפת הניווט בזמן שאתה עוקב אחרי נסיעה. לחיצה אחת פותחת אפליקציה לבחירתך, ליים כברירת מחדל. הוא מפעיל את האפליקציה לפי שם החבילה שלה, וזה עובד גם כשאנדרואיד מסתיר אפליקציות מ-Kav; אם זה נכשל הוא מנסה את הקישור העמוק שהגדרת, ולבסוף את דף האפליקציה בחנות. הכפתור הוא לימון על רקע שחור עבור ליים, או האות הראשונה של התווית על רקע שחור עבור אפליקציה אחרת. הגדרות: שם החבילה של האפליקציה, תווית, קישור עמוק אופציונלי, והאם להציג את הכפתור רק בזמן מעקב אחרי נסיעה. בלי שימוש באינטרנט; שום דבר לא נאסף או נשלח.",
   "native": {
     "dex": "classes.dex",
@@ -29,7 +29,7 @@
       "he": "מצייר את כפתור ליים הקטן מעל המסך של Kav; נגיעות בכל מקום אחר עוברות ל-Kav"
     },
     "trips.follow": {
-      "en": "Shows the button only while you follow a trip and navigation is open",
+      "en": "Shows the button only while you follow a trip, navigation is open and the card shown has a walking leg",
       "he": "מציג את הכפתור רק בזמן שאתה עוקב אחרי נסיעה והניווט פתוח"
     }
   },
