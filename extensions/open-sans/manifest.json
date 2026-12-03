@@ -8,8 +8,8 @@
   "release": 1,
   "minKav": 48,
   "api": 5,
-  "description": "Kav exactly as it is, with all its text in Open Sans: the family's own Hebrew letters for Hebrew, its Latin for English, in the weights Kav uses. Font: Open Sans (SIL Open Font License).",
-  "descriptionHe": "Kav בדיוק כמו שהיא, וכל הטקסט ב-Open Sans: האותיות העבריות של המשפחה לעברית והלטיניות לאנגלית, בעוביים ש-Kav משתמש בהם. גופן: Open Sans (רישיון SIL Open Font).",
+  "description": "Kav exactly as it is, with all its text in Open Sans Regular: the family's own Hebrew letters for Hebrew, its Latin for English. Font: Open Sans (SIL Open Font License).",
+  "descriptionHe": "Kav בדיוק כמו שהיא, וכל הטקסט ב-Open Sans רגיל: האותיות העבריות של המשפחה לעברית והלטיניות לאנגלית. גופן: Open Sans (רישיון SIL Open Font).",
   "icon": "icon.png",
   "contributions": [],
   "theme": {

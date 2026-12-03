@@ -11,6 +11,7 @@ The extension comes in off: switch it on. Needs Kav 5.2 or newer (API 5).
 
 | Extension | What it does |
 |---|---|
+| Open Sans | A theme: all of Kav's text in Open Sans Regular, with the family's own Hebrew letters for Hebrew and its Latin for English. |
 | Transitous planner | Plans trips with [Transitous](https://transitous.org) (MOTIS 2) in a results tab of its own beside Kav's, using Israel's ministry timetable. Scheduled times only: no live times, fares or alerts. |
 | Dev Key | For development purposes: a settings field for a Kav server key, kept only on the phone. |
 | Accessibility (נגישות) | One-handed map zoom: double-tap the map, keep the finger down on the second tap and slide up to zoom in or down to zoom out. Works by watching touches that start on a map and handing a pinch to Kav. Not yet tested on a device. Needs Kav 5.2 or newer. |
