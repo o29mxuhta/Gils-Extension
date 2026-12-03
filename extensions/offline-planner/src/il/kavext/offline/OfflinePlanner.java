@@ -45,6 +45,19 @@ public class OfflinePlanner implements KavExtension {
 
     @Override public void start(final Kav kav) {
         kav.provide("plan.provide", in -> plan(in, kav));
+        // Offline mode: while the switch in this extension's settings is on, the tabs Kav asks and shows are this
+        // planner's alone. Only when its own tab is among them (the rider has switched its planner on); otherwise the
+        // list is left as it is.
+        try {
+            kav.hook("uk.noammm.kav.data.KavPlan", "plannerTabs", new String[0], null, call -> {
+                Object r = call.result();
+                if (!(r instanceof List)) return;
+                if (!new JSONObject(kav.settings()).optBoolean("offline_mode", false)) return;
+                List<Object> mine = new ArrayList<>();
+                for (Object k : (List<?>) r) if (k instanceof String && ((String) k).startsWith("ext:") && ((String) k).endsWith("/offline-planner")) mine.add(k);
+                if (!mine.isEmpty()) call.setResult(mine);
+            });
+        } catch (Throwable e) { kav.log("offline mode unavailable: " + e); }
         kav.log("Offline planner ready");
     }
 
@@ -448,4 +461,4 @@ public class OfflinePlanner implements KavExtension {
         while (lo < hi) { int mid = (lo + hi + 1) >>> 1; if (t.tripStart[mid] <= stopTime) lo = mid; else hi = mid - 1; }
         return lo;
     }
-                                                           }
+}
