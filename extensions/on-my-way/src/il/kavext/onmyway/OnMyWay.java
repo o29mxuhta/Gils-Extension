@@ -27,14 +27,19 @@ public class OnMyWay implements KavExtension {
         this.kav = kav;
         kav.onTrip(event -> { if (event != null) lastTrip = event; });
         kav.card("trip", (ctx, about) -> button(ctx));
-        kav.card("home", (ctx, about) -> button(ctx));
         kav.log("on-my-way ready");
     }
 
+    // The button alone, centred, with no card frame around it.
     private View button(Context ctx) {
         boolean he = "he".equals(kav.locale());
-        return kav.ui().card(ctx, kav.ui().button(ctx,
-            he ? "שליחת ״אני בדרך״ בוואטסאפ" : "Send \"On my way\" in WhatsApp", false, this::send));
+        View b = kav.ui().button(ctx,
+            he ? "שליחת ״אני בדרך״ בוואטסאפ" : "Send \"On my way\" in WhatsApp", false, this::send);
+        android.widget.LinearLayout wrap = new android.widget.LinearLayout(ctx);
+        wrap.setOrientation(android.widget.LinearLayout.VERTICAL);
+        wrap.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
+        wrap.addView(b);
+        return wrap;
     }
 
     private void send() {
