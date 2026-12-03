@@ -19,7 +19,7 @@ import kav.kavapp.api.KavExtension;
 // the app directly by its package name, which works even though Android hides other apps from Kav. If that fails
 // it tries the deeplink you set, and last the app's Play Store page. The button is a lemon on black for Lime, or the
 // first letter of the label on black for any other app. It shows only while the rider follows a trip and navigation
-// is open, unless the "only while following a trip" setting is off.
+// is open on a card with a walking leg (Start or Walk), unless the "only while following a trip" setting is off.
 public class LimeOpen implements KavExtension {
     static final String LIME = "com.limebike";
 
@@ -45,7 +45,13 @@ public class LimeOpen implements KavExtension {
                 JSONObject e = new JSONObject(event);
                 String kind = e.optString("event");
                 if (kind.equals("end")) showing = false;
-                else if (e.has("step")) showing = e.getJSONObject("step").optInt("shown", -1) >= 0;
+                else if (e.has("step")) {
+                    // Only over a card with a walking leg (Start or Walk), the one shown, not the trip's current step.
+                    int shown = e.getJSONObject("step").optInt("shown", -1);
+                    org.json.JSONArray steps = e.optJSONArray("steps");
+                    String k = shown >= 0 && steps != null && shown < steps.length() ? steps.getJSONObject(shown).optString("kind") : "";
+                    showing = k.equals("walk") || k.equals("start");
+                }
             } catch (Exception ignored) { }
             Button v = view;
             if (v != null) v.post(v::invalidate);
