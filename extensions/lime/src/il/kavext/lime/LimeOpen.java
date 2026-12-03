@@ -100,7 +100,7 @@ public class LimeOpen implements KavExtension {
         Button(Context ctx) { super(ctx); }
 
         private float cx() { return getWidth() - 16 * d - r; }
-        private float cy() { return getHeight() * 0.65f; }
+        private float cy() { return getHeight() * 0.45f; }
 
         private boolean visible() { return showing || !onlyInTrip; }
 
