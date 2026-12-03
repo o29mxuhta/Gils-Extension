@@ -1,0 +1,31 @@
+{
+  "format": 1,
+  "name": "lime",
+  "displayName": "Open Lime",
+  "displayNameHe": "פתיחת ליים",
+  "version": "1.0.0",
+  "release": 1,
+  "minKav": 48,
+  "api": 5,
+  "description": "A small floating button over the navigation map while you follow a trip. One tap opens the Lime app, or its Play Store page if Lime isn't installed. The button wears Lime's icon, read from the installed app (nothing of Lime's is bundled); without it a lemon is drawn. No internet use; nothing is collected or sent.",
+  "descriptionHe": "כפתור צף קטן מעל מפת הניווט בזמן שאתה עוקב אחרי נסיעה. לחיצה אחת פותחת את אפליקציית ליים, או את דף החנות שלה אם ליים לא מותקנת. הכפתור מציג את הסמל של ליים, שנקרא מהאפליקציה המותקנת (שום דבר של ליים לא מצורף); בלעדיו מצויר לימון. בלי שימוש באינטרנט; שום דבר לא נאסף או נשלח.",
+  "native": {
+    "dex": "classes.dex",
+    "entry": "il.kavext.lime.LimeOpen"
+  },
+  "contributions": [
+    { "id": "overlay", "capability": "part.screen.overlay" },
+    { "id": "trip", "capability": "trips.follow" }
+  ],
+  "reasons": {
+    "parts": {
+      "en": "Draws the small Lime button over Kav's screen; touches anywhere else go through to Kav",
+      "he": "מצייר את כפתור ליים הקטן מעל המסך של Kav; נגיעות בכל מקום אחר עוברות ל-Kav"
+    },
+    "trips.follow": {
+      "en": "Shows the button only while you follow a trip and navigation is open",
+      "he": "מציג את הכפתור רק בזמן שאתה עוקב אחרי נסיעה והניווט פתוח"
+    }
+  },
+  "issues": "https://github.com/o29mxuhta/Gils-Extension/issues"
+}
