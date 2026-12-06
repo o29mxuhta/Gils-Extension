@@ -3,8 +3,8 @@
   "name": "pay-button",
   "displayName": "Pay button",
   "displayNameHe": "כפתור תשלום",
-  "version": "1.0.0",
-  "release": 1,
+  "version": "1.0.1",
+  "release": 2,
   "minKav": 48,
   "api": 5,
   "description": "Brings Kav's Pay buttons back (the trip page, each ride, Home and the trip notification) by taking over paying: a tap opens the payment app you choose, Rav-Pass, egg or Zuzu, on its pay screen for the ride (bus, train or light rail). It only opens the app. It reads no tickets and sends nothing anywhere. Kav's own ticket reader and Show ticket need Kav payments and are not part of this.",
@@ -25,7 +25,7 @@
       "options": [
         { "value": "ravpass", "label": { "en": "Rav-Pass", "he": "רב-פס" } },
         { "value": "egg", "label": { "en": "egg", "he": "egg" } },
-        { "value": "zuzu", "label": { "en": "Zuzu (soldiers)", "he": "זוזו (חיילים)" } }
+        { "value": "zuzu", "label": { "en": "Zuzu (soldiers, app or website)", "he": "זוזו (חיילים, אפליקציה או אתר)" } }
       ] }
   ],
   "adds": []

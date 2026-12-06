@@ -12,8 +12,8 @@ import kav.kavapp.api.KavExtension;
 // Takes over Kav's "pay" action (every Pay button: the trip page, each ride, Home, the trip notification), so they show
 // and open the payment app chosen in this extension's settings: Rav-Pass (HopOn), egg, or Zuzu (the IDF's app).
 // Rav-Pass and egg open on their pay screen for the ride (bus, train or light rail), pinned to the app so the link can
-// never land in a browser; if that fails, the app as its launcher icon opens it. Zuzu has no pay link: its launcher
-// icon, else its website. Opens the app only: no ticket is read, nothing is sent anywhere.
+// never land in a browser; if that fails, the app as its launcher icon opens it. Zuzu has no pay link: its app when
+// installed, else its website. Opens the app only: no ticket is read, nothing is sent anywhere.
 // Pay links and packages are those of Kav's own Rav-Pass and egg support (ui/RavPass.kt in the fork), Zuzu's those of
 // the Soldiers extension (yair-654/yairs-kav-extensions, GPL-3.0), which the fork's Zuzu option was adapted from.
 public class PayButton implements KavExtension {
@@ -63,9 +63,16 @@ public class PayButton implements KavExtension {
         return false;
     }
 
+    // Zuzu is a web app for most soldiers: the installed app when there is one, else its website in the browser.
     private boolean zuzu(Context ctx) {
+        try {
+            Intent app = ctx.getPackageManager().getLaunchIntentForPackage(ZUZU_PKG);
+            if (app != null && launch(ctx, app)) return true;
+        } catch (Exception ignored) { }
         if (launch(ctx, new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(ZUZU_PKG))) return true;
-        return launch(ctx, new Intent(Intent.ACTION_VIEW, Uri.parse(ZUZU_WEB)));
+        if (launch(ctx, new Intent(Intent.ACTION_VIEW, Uri.parse(ZUZU_WEB)))) return true;
+        kav.log("could not open Zuzu");
+        return false;
     }
 
     private boolean launch(Context ctx, Intent i) {
