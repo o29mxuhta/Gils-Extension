@@ -1,0 +1,33 @@
+{
+  "format": 1,
+  "name": "diesel-only",
+  "displayName": "Diesel buses only",
+  "displayNameHe": "אוטובוסי דיזל בלבד",
+  "version": "1.0.0",
+  "release": 1,
+  "minKav": 48,
+  "api": 5,
+  "description": "Hides routes that use a bus line whose buses are mostly electric, for riders who want to avoid electric buses (their sudden braking can hurt older passengers). It looks at the buses running on each line right now, finds each bus's fuel type by licence plate in the Ministry of Transport's open vehicle data (data.gov.il), and remembers it. Soft (default): a line is hidden when most of its buses on the road now are electric. Strict: hidden when any of them is. Hidden routes are counted under the results and can be shown. Limits: this is what runs on the line now. It cannot know which exact bus will come on a trip you plan for later, and a line can have both kinds. The first search that uses a line Kav has not looked at yet shows it, and the line is checked in the background, so search again a few seconds later. Lines are matched by number, so two operators with the same number are mixed. Trains and other modes are never hidden. Sends only plate numbers to data.gov.il; nothing else leaves the phone.",
+  "descriptionHe": "מסתיר מסלולים שעוברים בקו אוטובוס שרוב האוטובוסים בו חשמליים, למי שרוצה להימנע מאוטובוסים חשמליים (בלימות פתאומיות שלהם עלולות לפגוע בקשישים). הוא בודק את האוטובוסים שרצים עכשיו בכל קו, מוצא את סוג הדלק של כל אוטובוס לפי לוחית רישוי במאגר הנתונים הפתוח של משרד התחבורה (data.gov.il), וזוכר אותו. רך (ברירת מחדל): קו מוסתר כשרוב האוטובוסים שלו בכביש עכשיו חשמליים. מחמיר: מוסתר כשאחד מהם חשמלי. מסלולים מוסתרים נספרים מתחת לתוצאות וניתן להציג אותם. מגבלות: זה מה שרץ בקו עכשיו. אי אפשר לדעת איזה אוטובוס בדיוק יגיע בנסיעה שמתכננים למועד אחר, ובקו יכולים להיות שני הסוגים. בחיפוש הראשון שמשתמש בקו ש-Kav עוד לא בדקה הקו מוצג, והוא נבדק ברקע, אז כדאי לחפש שוב אחרי כמה שניות. הקווים מזוהים לפי מספר, כך שמפעילים שונים עם אותו מספר מתערבבים. רכבות ואמצעים אחרים לא מוסתרים. נשלחים רק מספרי לוחיות אל data.gov.il, שום דבר אחר לא יוצא מהטלפון.",
+  "native": { "dex": "classes.dex", "entry": "il.kavext.diesel.DieselOnly" },
+  "permissions": ["internet"],
+  "contributions": [
+    { "id": "filter", "capability": "results.filter" }
+  ],
+  "reasons": {
+    "results.filter": {
+      "en": "Hides routes on bus lines whose buses are mostly electric, and asks data.gov.il for a bus's fuel type by its licence plate",
+      "he": "מסתיר מסלולים בקווים שרוב האוטובוסים בהם חשמליים, ופונה אל data.gov.il כדי לברר סוג דלק של אוטובוס לפי לוחית רישוי"
+    }
+  },
+  "issues": "https://github.com/o29mxuhta/Gils-Extension/issues",
+  "settings": [
+    { "key": "enabled", "type": "toggle", "label": { "en": "Hide electric-bus lines", "he": "הסתרת קווים עם אוטובוסים חשמליים" }, "default": true },
+    { "key": "mode", "type": "choice", "label": { "en": "How strict", "he": "רמת החמרה" }, "default": "soft",
+      "options": [
+        { "value": "soft", "label": { "en": "Soft: hide when most buses now are electric", "he": "רך: להסתיר כשרוב האוטובוסים עכשיו חשמליים" } },
+        { "value": "strict", "label": { "en": "Strict: hide when any bus now is electric", "he": "מחמיר: להסתיר כשאוטובוס כלשהו עכשיו חשמלי" } }
+      ] }
+  ],
+  "adds": []
+}
