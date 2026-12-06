@@ -1,0 +1,32 @@
+{
+  "format": 1,
+  "name": "pay-button",
+  "displayName": "Pay button",
+  "displayNameHe": "כפתור תשלום",
+  "version": "1.0.0",
+  "release": 1,
+  "minKav": 48,
+  "api": 5,
+  "description": "Brings Kav's Pay buttons back (the trip page, each ride, Home and the trip notification) by taking over paying: a tap opens the payment app you choose, Rav-Pass, egg or Zuzu, on its pay screen for the ride (bus, train or light rail). It only opens the app. It reads no tickets and sends nothing anywhere. Kav's own ticket reader and Show ticket need Kav payments and are not part of this.",
+  "descriptionHe": "מחזיר את כפתורי התשלום של Kav (בעמוד הנסיעה, בכל נסיעה, בבית ובהתראת הנסיעה) בכך שהוא לוקח על עצמו את התשלום: הקשה פותחת את אפליקציית התשלום שבחרת, רב-פס, egg או זוזו, במסך התשלום של הנסיעה (אוטובוס, רכבת או רכבת קלה). הוא רק פותח את האפליקציה. הוא לא קורא כרטיסים ולא שולח דבר לשום מקום. קורא הכרטיסים של Kav והצגת כרטיס דורשים את תשלומי Kav ואינם חלק מזה.",
+  "native": { "dex": "classes.dex", "entry": "il.kavext.paybutton.PayButton" },
+  "contributions": [
+    { "id": "pay", "capability": "action.pay" }
+  ],
+  "reasons": {
+    "action.pay": {
+      "en": "Takes over Kav's Pay buttons so they open your payment app",
+      "he": "לוקח על עצמו את כפתורי התשלום של Kav כך שיפתחו את אפליקציית התשלום שלך"
+    }
+  },
+  "issues": "https://github.com/o29mxuhta/Gils-Extension/issues",
+  "settings": [
+    { "key": "app", "type": "choice", "label": { "en": "Payment app", "he": "אפליקציית תשלום" }, "default": "ravpass",
+      "options": [
+        { "value": "ravpass", "label": { "en": "Rav-Pass", "he": "רב-פס" } },
+        { "value": "egg", "label": { "en": "egg", "he": "egg" } },
+        { "value": "zuzu", "label": { "en": "Zuzu (soldiers)", "he": "זוזו (חיילים)" } }
+      ] }
+  ],
+  "adds": []
+}
