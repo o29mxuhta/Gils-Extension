@@ -45,6 +45,7 @@ public class LeaveEarly implements KavExtension {
     @Override public void start(final Kav k) {
         kav = k;
         kav.onAlarm(id -> ring(id));
+        kav.onSettings(changed -> new Thread(() -> { for (JSONObject a : all()) if (a.optBoolean("on")) schedule(a.optString("stop")); }).start());
         kav.part("stop.alerts", "after", (Context c, String about) -> view(c, about));
         // Alarms don't survive a restart of the phone: set them again each time Kav starts.
         new Thread(() -> { for (JSONObject a : all()) if (a.optBoolean("on")) schedule(a.optString("stop")); }).start();
@@ -98,12 +99,17 @@ public class LeaveEarly implements KavExtension {
 
     private static JSONObject fresh(String stop, String name) throws Exception {
         return new JSONObject().put("stop", stop).put("name", name).put("on", false).put("walk", 8).put("measured", false)
-            .put("extra", 0).put("lines", "").put("days", 127).put("from", 0).put("to", 1439);
+            .put("lines", "").put("days", 127).put("from", 0).put("to", 1439);
+    }
+
+    // The rider's own extra minutes, one setting for every stop, on the extension's page in Settings > Extensions.
+    private int extra() {
+        try { return (int) Math.round(new JSONObject(kav.settings()).optDouble("extra", 0)); } catch (Exception e) { return 0; }
     }
 
     // When the notification should fire for departure n: its time minus the walk, the minute's margin and the rider's own extra minutes.
-    private static long fireAt(JSONObject a, JSONObject n) {
-        return n.optLong("at") - a.optInt("walk") * 60_000L - MARGIN_MS - a.optInt("extra") * 60_000L;
+    private static long fireAt(JSONObject a, JSONObject n, int extra) {
+        return n.optLong("at") - a.optInt("walk") * 60_000L - MARGIN_MS - extra * 60_000L;
     }
 
     // ---- the view under a stop's line alerts ----
@@ -142,12 +148,6 @@ public class LeaveEarly implements KavExtension {
             try {
                 int m = Integer.parseInt(v.trim());
                 if (m >= 0 && m <= 120) { alert.put("walk", m).put("measured", false); save(alert); soon(stop); }
-            } catch (Exception ignored) { }
-        }));
-        box.addView(ui.textField(c, String.valueOf(alert.optInt("extra", 0)), t("Extra minutes earlier (0 for none)", "דקות נוספות מראש (0 בלי)"), v -> {
-            try {
-                int m = Integer.parseInt(v.trim());
-                if (m >= 0 && m <= 60) { alert.put("extra", m); save(alert); soon(stop); }
             } catch (Exception ignored) { }
         }));
         box.addView(ui.button(c, t("Measure from my location", "מדוד מהמיקום שלי"), false, () -> measure(c, box, stop, name)));
@@ -336,7 +336,7 @@ public class LeaveEarly implements KavExtension {
             JSONObject n = next(a, now);
             long recheck = now + RECHECK_MS;
             if (n == null) { kav.alarm(alarmId(stop), recheck); return; }
-            kav.alarm(alarmId(stop), Math.min(Math.max(fireAt(a, n), now + 3000L), recheck));
+            kav.alarm(alarmId(stop), Math.min(Math.max(fireAt(a, n, extra()), now + 3000L), recheck));
         } catch (Exception e) { kav.log("schedule " + stop + ": " + e); }
     }
 
@@ -350,7 +350,7 @@ public class LeaveEarly implements KavExtension {
             if (open(a, now)) {
                 JSONObject n = next(a, now);
                 if (n != null) {
-                    if (fireAt(a, n) - now <= 90_000L) {  // a live time that moved it later has not got here yet: look again
+                    if (fireAt(a, n, extra()) - now <= 90_000L) {  // a live time that moved it later has not got here yet: look again
                         markNotified(n.optString("key"));
                         notify(a, n, now);
                     }
