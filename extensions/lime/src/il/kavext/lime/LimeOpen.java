@@ -152,10 +152,42 @@ public class LimeOpen implements KavExtension {
 
         private boolean visible() { return showing || !onlyInTrip; }
 
+        private boolean mine; // the touch in progress started on the button or the panel
+
+        private boolean in(View v, float x, float y, float slop) {
+            return x >= v.getLeft() - slop && x <= v.getRight() + slop && y >= v.getTop() - slop && y <= v.getBottom() + slop;
+        }
+
+        private void note(String s) {
+            if (debug) Toast.makeText(getContext(), "scooter: " + s, Toast.LENGTH_SHORT).show();
+        }
+
+        // The Holder decides every touch itself, from where the button and the panel are, and takes one only when it starts
+        // on one of them; any other touch goes on to Kav's map. The toggle happens at once on the finger's touch down.
         @Override public boolean dispatchTouchEvent(MotionEvent e) {
-            if (debug && e.getActionMasked() == MotionEvent.ACTION_DOWN)
-                Toast.makeText(getContext(), "scooter: touch " + (int) e.getX() + "," + (int) e.getY(), Toast.LENGTH_SHORT).show();
-            return super.dispatchTouchEvent(e);
+            float x = e.getX(), y = e.getY();
+            int act = e.getActionMasked();
+            if (act != MotionEvent.ACTION_DOWN) return mine;
+            mine = false;
+            boolean open = panel.getVisibility() == VISIBLE;
+            note("touch " + (int) x + "," + (int) y + " button " + button.getLeft() + "," + button.getTop() + "," + button.getRight()
+                    + "," + button.getBottom() + (button.getVisibility() == VISIBLE ? " shown" : " hidden"));
+            if (button.getVisibility() == VISIBLE && in(button, x, y, 8 * d)) {
+                note("tap");
+                panel.setVisibility(open ? GONE : VISIBLE);
+                mine = true;
+                return true;
+            }
+            if (open && in(panel, x, y, 0)) {
+                boolean dott = y < (panel.getTop() + panel.getBottom()) / 2f;
+                panel.setVisibility(GONE);
+                note(dott ? "Dott" : "Lime");
+                open(dott ? DOTT : LIME);
+                mine = true;
+                return true;
+            }
+            if (open) panel.setVisibility(GONE);
+            return false;
         }
     }
 
