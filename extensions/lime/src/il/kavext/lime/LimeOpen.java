@@ -6,29 +6,30 @@ import android.content.Intent;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.net.Uri;
 import android.view.MotionEvent;
 import android.view.View;
+import android.widget.LinearLayout;
 
 import org.json.JSONObject;
 
 import kav.kavapp.api.Kav;
 import kav.kavapp.api.KavExtension;
+import kav.kavapp.api.KavUi;
 
-// A small floating button over Kav's navigation map that opens an app you choose (Lime by default). One tap starts
-// the app directly by its package name, which works even though Android hides other apps from Kav. If that fails
-// it tries the deeplink you set, and last the app's Play Store page. The button is a lemon on black for Lime, or the
-// first letter of the label on black for any other app. It shows only while the rider follows a trip and navigation
+// A small floating scooter button over Kav's navigation map. One tap asks which scooter app to open, Dott or Lime, in a
+// sheet of Kav's. The chosen app is started directly by its package name, which works even though Android hides other
+// apps from Kav; if that fails, its Play Store page opens. It shows only while the rider follows a trip and navigation
 // is open on a card with a walking leg (Start or Walk), unless the "only while following a trip" setting is off.
+// (The extension keeps its old name, lime, so that its settings and place in Kav stay.)
 public class LimeOpen implements KavExtension {
     static final String LIME = "com.limebike";
+    static final String DOTT = "com.ridedott.rider";
 
     private Kav kav;
     private volatile boolean showing; // a trip is followed and navigation is open
     private volatile boolean onlyInTrip = true;
-    private volatile String pkg = LIME;
-    private volatile String label = "Lime";
-    private volatile String deeplink = "";
     private volatile Button view;
 
     @Override public void start(Kav kav) {
@@ -63,11 +64,6 @@ public class LimeOpen implements KavExtension {
     private void readSettings(String json) {
         try {
             JSONObject s = new JSONObject(json == null || json.equals("null") ? "{}" : json);
-            String p = s.optString("package", LIME).trim();
-            pkg = p.matches("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+") ? p : LIME;
-            String l = s.optString("label", "Lime").trim();
-            label = l.isEmpty() ? "Lime" : l;
-            deeplink = s.optString("deeplink", "").trim();
             onlyInTrip = s.optBoolean("only_in_trip", true);
         } catch (Exception ignored) { }
     }
@@ -81,20 +77,24 @@ public class LimeOpen implements KavExtension {
         }
     }
 
-    // 1. the app itself, by package (no lookup, so Android's package hiding doesn't matter), 2. the deeplink, 3. the store.
-    private void open() {
+    // 1. the app itself, by package (no lookup, so Android's package hiding doesn't matter), 2. its store page.
+    private void open(String p) {
         Context ctx = kav.context();
-        String p = pkg;
         if (launch(ctx, new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(p))) return;
-        String d = deeplink;
-        if (!d.isEmpty()) {
-            try {
-                if (launch(ctx, new Intent(Intent.ACTION_VIEW, Uri.parse(d)).setPackage(p))) return;
-            } catch (Exception ignored) { }
-        }
         if (launch(ctx, new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=" + p)))) return;
         if (!launch(ctx, new Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=" + p))))
             kav.log("nothing could open " + p);
+    }
+
+    // The sheet that asks which scooter app.
+    private void ask(Context ctx) {
+        boolean he = String.valueOf(kav.locale()).startsWith("he");
+        KavUi ui = kav.ui();
+        LinearLayout box = new LinearLayout(ctx);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.addView(ui.button(ctx, "Dott", true, () -> open(DOTT)));
+        box.addView(ui.button(ctx, he ? "ליים" : "Lime", true, () -> open(LIME)));
+        ui.sheet(ctx, he ? "איזה קורקינט?" : "Which scooter?", box);
     }
 
     private final class Button extends View {
@@ -123,17 +123,29 @@ public class LimeOpen implements KavExtension {
             c.drawCircle(x, y + 2 * d, r + 1 * d, p);
             p.setColor(Color.BLACK);
             c.drawCircle(x, y, r, p);
-            String mark = pkg.equals(LIME) ? "\uD83C\uDF4B" : firstLetter(label);
-            p.setColor(Color.WHITE);
-            p.setTextAlign(Paint.Align.CENTER);
-            p.setTextSize(r * (pkg.equals(LIME) ? 1.15f : 1.1f));
-            c.drawText(mark, x, y - (p.ascent() + p.descent()) / 2f, p);
+            scooter(c, x, y);
             if (down) { p.setColor(Color.argb(60, 0, 0, 0)); c.drawCircle(x, y, r, p); }
         }
 
-        private String firstLetter(String s) {
-            int cp = s.codePointAt(0);
-            return new String(Character.toChars(Character.toUpperCase(cp)));
+        // A scooter in white: the deck, the stem up to the handlebar, and two wheels.
+        private void scooter(Canvas c, float x, float y) {
+            float u = r / 26f; // 1 = a 52 dp button's 1 dp
+            p.setColor(Color.WHITE);
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeCap(Paint.Cap.ROUND);
+            p.setStrokeJoin(Paint.Join.ROUND);
+            p.setStrokeWidth(2.6f * u * d);
+            Path path = new Path();
+            path.moveTo(x - 12 * u * d, y + 6 * u * d);   // back of the deck
+            path.lineTo(x + 6 * u * d, y + 6 * u * d);    // to the front wheel
+            path.lineTo(x + 8 * u * d, y - 11 * u * d);   // the stem up
+            path.lineTo(x + 3 * u * d, y - 12 * u * d);   // the handlebar
+            c.drawPath(path, p);
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(2.2f * u * d);
+            c.drawCircle(x - 12 * u * d, y + 10 * u * d, 3.2f * u * d, p);   // back wheel
+            c.drawCircle(x + 6 * u * d, y + 10 * u * d, 3.2f * u * d, p);    // front wheel
+            p.setStyle(Paint.Style.FILL);
         }
 
         // A touch off the button isn't taken, so it goes on to Kav's map.
@@ -146,7 +158,7 @@ public class LimeOpen implements KavExtension {
                 case MotionEvent.ACTION_UP:
                     boolean tap = down && inside(e.getX(), e.getY());
                     down = false; invalidate();
-                    if (tap) open();
+                    if (tap) ask(getContext());
                     return true;
                 case MotionEvent.ACTION_CANCEL:
                     down = false; invalidate(); return true;
