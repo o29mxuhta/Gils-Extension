@@ -8,7 +8,14 @@ import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.net.Uri;
+import android.graphics.drawable.GradientDrawable;
+import android.view.Gravity;
 import android.view.MotionEvent;
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Toast;
 import android.view.View;
 
 import org.json.JSONObject;
@@ -28,15 +35,16 @@ public class LimeOpen implements KavExtension {
     private Kav kav;
     private volatile boolean showing; // a trip is followed and navigation is open
     private volatile boolean onlyInTrip = true;
-    private volatile Button view;
+    private volatile boolean debug = false;
+    private volatile View view;
 
     @Override public void start(Kav kav) {
         this.kav = kav;
         readSettings(kav.settings());
         kav.onSettings(all -> {
             readSettings(all);
-            Button v = view;
-            if (v != null) v.post(v::invalidate);
+            View v = view;
+            if (v != null) v.post(() -> { v.invalidate(); if (v.getParent() instanceof View) ((View) v.getParent()).requestLayout(); });
         });
         kav.onTrip(event -> {
             if (event == null) return;
@@ -52,10 +60,10 @@ public class LimeOpen implements KavExtension {
                     showing = k.equals("walk") || k.equals("start");
                 }
             } catch (Exception ignored) { }
-            Button v = view;
-            if (v != null) v.post(v::invalidate);
+            View v = view;
+            if (v != null) v.post(() -> { v.invalidate(); if (v.getParent() instanceof View) ((View) v.getParent()).requestLayout(); });
         });
-        kav.part("screen.overlay", "after", (ctx, about) -> { view = new Button(ctx); return view; });
+        kav.part("screen.overlay", "after", (ctx, about) -> { Holder h = new Holder(ctx); view = h.button; return h; });
         kav.log("app button ready");
     }
 
@@ -63,6 +71,7 @@ public class LimeOpen implements KavExtension {
         try {
             JSONObject s = new JSONObject(json == null || json.equals("null") ? "{}" : json);
             onlyInTrip = s.optBoolean("only_in_trip", true);
+            debug = s.optBoolean("debug_touches", false);
         } catch (Exception ignored) { }
     }
 
@@ -84,119 +93,102 @@ public class LimeOpen implements KavExtension {
             kav.log("nothing could open " + p);
     }
 
-    private final class Button extends View {
-        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+    // The view Kav puts over its screen: a see-through layer holding the button and, when it is open, the panel. They are
+    // ordinary Android views with ordinary click listeners, placed in the right corner; a touch on neither one is not
+    // taken (a plain FrameLayout answers false to it), so it goes on to Kav's map.
+    private final class Holder extends FrameLayout {
+        final Button button;
+        final LinearLayout panel;
         private final float d = getResources().getDisplayMetrics().density;
-        private final float r = 26 * d;
-        private boolean down;
-        private boolean asking; // the Dott / Lime panel is open
-        private final android.graphics.RectF panel = new android.graphics.RectF();
-        private final boolean he = String.valueOf(kav.locale()).startsWith("he");
 
-        Button(Context ctx) { super(ctx); }
+        Holder(Context ctx) {
+            super(ctx);
+            setClipChildren(false);
+            panel = new LinearLayout(ctx);
+            panel.setOrientation(LinearLayout.VERTICAL);
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(Color.BLACK);
+            bg.setCornerRadius(16 * d);
+            bg.setStroke((int) d, Color.argb(120, 255, 255, 255));
+            panel.setBackground(bg);
+            panel.addView(row("Dott", DOTT), new LinearLayout.LayoutParams((int) (120 * d), (int) (52 * d)));
+            boolean he = String.valueOf(kav.locale()).startsWith("he");
+            panel.addView(row(he ? "\u05dc\u05d9\u05d9\u05dd" : "Lime", LIME), new LinearLayout.LayoutParams((int) (120 * d), (int) (52 * d)));
+            button = new Button(ctx);
+            button.setClickable(true);
+            button.setOnClickListener(v -> {
+                if (debug) Toast.makeText(getContext(), "scooter: tap", Toast.LENGTH_SHORT).show();
+                panel.setVisibility(panel.getVisibility() == VISIBLE ? GONE : VISIBLE);
+            });
+            addView(button, new LayoutParams((int) (52 * d), (int) (52 * d), Gravity.TOP | Gravity.END));
+            panel.setVisibility(GONE);
+            addView(panel, new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.END));
+        }
 
-        private float cx() { return getWidth() - 16 * d - r; }
-        private float cy() { return getHeight() * 0.45f; }
+        private TextView row(String text, String pkg) {
+            TextView t = new TextView(getContext());
+            t.setText(text);
+            t.setTextColor(Color.WHITE);
+            t.setTextSize(18);
+            t.setGravity(Gravity.CENTER);
+            t.setClickable(true);
+            t.setOnClickListener(v -> { panel.setVisibility(GONE); open(pkg); });
+            return t;
+        }
+
+        // The button sits 16 dp from the right and at 45% of the screen's height, as the old Lime button did.
+        @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
+            int h = b - t;
+            LayoutParams bp = (LayoutParams) button.getLayoutParams();
+            bp.rightMargin = (int) (16 * d);
+            bp.topMargin = (int) (h * 0.45f - 26 * d);
+            LayoutParams pp = (LayoutParams) panel.getLayoutParams();
+            pp.rightMargin = (int) ((16 + 52 + 10) * d);
+            pp.topMargin = (int) (h * 0.45f - 52 * d);
+            super.onLayout(changed, l, t, r, b);
+            if (!visible()) { panel.setVisibility(GONE); }
+            button.setVisibility(visible() ? VISIBLE : GONE);
+        }
 
         private boolean visible() { return showing || !onlyInTrip; }
 
-        private boolean inside(float x, float y) {
-            float dx = x - cx(), dy = y - cy();
-            return dx * dx + dy * dy <= (r + 8 * d) * (r + 8 * d);
+        @Override public boolean dispatchTouchEvent(MotionEvent e) {
+            if (debug && e.getActionMasked() == MotionEvent.ACTION_DOWN)
+                Toast.makeText(getContext(), "scooter: touch " + (int) e.getX() + "," + (int) e.getY(), Toast.LENGTH_SHORT).show();
+            return super.dispatchTouchEvent(e);
         }
+    }
 
-        // The panel sits to the left of the button: two rows, Dott over Lime.
-        private void layoutPanel() {
-            float w = 120 * d, h = 104 * d;
-            float right = cx() - r - 10 * d;
-            panel.set(right - w, cy() - h / 2f, right, cy() + h / 2f);
-        }
+    // The black circle with the white scooter, about 20 dp wide in a 52 dp circle.
+    private final class Button extends View {
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final float d = getResources().getDisplayMetrics().density;
 
-        private String rowName(int row) { return row == 0 ? "Dott" : (he ? "\u05dc\u05d9\u05d9\u05dd" : "Lime"); }
+        Button(Context ctx) { super(ctx); }
 
         @Override protected void onDraw(Canvas c) {
-            if (!visible()) { asking = false; return; }
-            float x = cx(), y = cy();
+            float r = Math.min(getWidth(), getHeight()) / 2f, x = getWidth() / 2f, y = getHeight() / 2f;
             p.setStyle(Paint.Style.FILL);
             p.setColor(Color.argb(90, 0, 0, 0));
-            c.drawCircle(x, y + 2 * d, r + 1 * d, p);
+            c.drawCircle(x, y + 2 * d, r, p);
             p.setColor(Color.BLACK);
-            c.drawCircle(x, y, r, p);
-            scooter(c, x, y);
-            if (down) { p.setColor(Color.argb(60, 0, 0, 0)); c.drawCircle(x, y, r, p); }
-            if (asking) {
-                layoutPanel();
-                p.setStyle(Paint.Style.FILL);
-                p.setColor(Color.BLACK);
-                c.drawRoundRect(panel, 16 * d, 16 * d, p);
-                p.setStyle(Paint.Style.STROKE);
-                p.setStrokeWidth(1 * d);
-                p.setColor(Color.argb(120, 255, 255, 255));
-                c.drawRoundRect(panel, 16 * d, 16 * d, p);
-                c.drawLine(panel.left + 12 * d, panel.centerY(), panel.right - 12 * d, panel.centerY(), p);
-                p.setStyle(Paint.Style.FILL);
-                p.setColor(Color.WHITE);
-                p.setTextAlign(Paint.Align.CENTER);
-                p.setTextSize(18 * d);
-                for (int row = 0; row < 2; row++) {
-                    float ry = panel.top + panel.height() * (row + 0.5f) / 2f;
-                    c.drawText(rowName(row), panel.centerX(), ry - (p.ascent() + p.descent()) / 2f, p);
-                }
-            }
-        }
-
-        // A scooter in white: the deck, the stem up to the handlebar, and two wheels, about 20 dp wide.
-        private void scooter(Canvas c, float x, float y) {
-            float k = r / 26f; // pixels for one unit
+            c.drawCircle(x, y, r - 1 * d, p);
+            float k = r / 26f;
             p.setColor(Color.WHITE);
             p.setStyle(Paint.Style.STROKE);
             p.setStrokeCap(Paint.Cap.ROUND);
             p.setStrokeJoin(Paint.Join.ROUND);
             p.setStrokeWidth(2.2f * k);
             Path path = new Path();
-            path.moveTo(x - 10 * k, y + 4 * k);   // back of the deck
-            path.lineTo(x + 6 * k, y + 4 * k);    // to the front wheel
-            path.lineTo(x + 8 * k, y - 9 * k);    // the stem up
-            path.lineTo(x + 4 * k, y - 10 * k);   // the handlebar
+            path.moveTo(x - 10 * k, y + 4 * k);
+            path.lineTo(x + 6 * k, y + 4 * k);
+            path.lineTo(x + 8 * k, y - 9 * k);
+            path.lineTo(x + 4 * k, y - 10 * k);
             c.drawPath(path, p);
             p.setStrokeWidth(1.8f * k);
-            c.drawCircle(x - 10 * k, y + 8 * k, 2.8f * k, p);   // back wheel
-            c.drawCircle(x + 6 * k, y + 8 * k, 2.8f * k, p);    // front wheel
+            c.drawCircle(x - 10 * k, y + 8 * k, 2.8f * k, p);
+            c.drawCircle(x + 6 * k, y + 8 * k, 2.8f * k, p);
             p.setStyle(Paint.Style.FILL);
-        }
-
-        // A touch off the button and the panel isn't taken, so it goes on to Kav's map.
-        @Override public boolean onTouchEvent(MotionEvent e) {
-            if (!visible()) return false;
-            float x = e.getX(), y = e.getY();
-            switch (e.getActionMasked()) {
-                case MotionEvent.ACTION_DOWN:
-                    if (asking) {
-                        layoutPanel();
-                        if (panel.contains(x, y)) { down = false; return true; }
-                    }
-                    if (!inside(x, y)) {
-                        if (asking) { asking = false; invalidate(); }
-                        return false;
-                    }
-                    down = true; invalidate(); return true;
-                case MotionEvent.ACTION_UP:
-                    if (asking && panel.contains(x, y)) {
-                        int row = y < panel.centerY() ? 0 : 1;
-                        asking = false; invalidate();
-                        open(row == 0 ? DOTT : LIME);
-                        return true;
-                    }
-                    boolean tap = down && inside(x, y);
-                    down = false;
-                    if (tap) asking = !asking;
-                    invalidate();
-                    return true;
-                case MotionEvent.ACTION_CANCEL:
-                    down = false; invalidate(); return true;
-                default:
-                    return down || (asking && panel.contains(x, y));
-            }
         }
     }
 }
