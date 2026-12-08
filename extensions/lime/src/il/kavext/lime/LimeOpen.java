@@ -10,16 +10,14 @@ import android.graphics.Path;
 import android.net.Uri;
 import android.view.MotionEvent;
 import android.view.View;
-import android.widget.LinearLayout;
 
 import org.json.JSONObject;
 
 import kav.kavapp.api.Kav;
 import kav.kavapp.api.KavExtension;
-import kav.kavapp.api.KavUi;
 
 // A small floating scooter button over Kav's navigation map. One tap asks which scooter app to open, Dott or Lime, in a
-// sheet of Kav's. The chosen app is started directly by its package name, which works even though Android hides other
+// small panel drawn beside the button. The chosen app is started directly by its package name, which works even though Android hides other
 // apps from Kav; if that fails, its Play Store page opens. It shows only while the rider follows a trip and navigation
 // is open on a card with a walking leg (Start or Walk), unless the "only while following a trip" setting is off.
 // (The extension keeps its old name, lime, so that its settings and place in Kav stay.)
@@ -86,22 +84,14 @@ public class LimeOpen implements KavExtension {
             kav.log("nothing could open " + p);
     }
 
-    // The sheet that asks which scooter app.
-    private void ask(Context ctx) {
-        boolean he = String.valueOf(kav.locale()).startsWith("he");
-        KavUi ui = kav.ui();
-        LinearLayout box = new LinearLayout(ctx);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.addView(ui.button(ctx, "Dott", true, () -> open(DOTT)));
-        box.addView(ui.button(ctx, he ? "ליים" : "Lime", true, () -> open(LIME)));
-        ui.sheet(ctx, he ? "איזה קורקינט?" : "Which scooter?", box);
-    }
-
     private final class Button extends View {
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final float d = getResources().getDisplayMetrics().density;
         private final float r = 26 * d;
         private boolean down;
+        private boolean asking; // the Dott / Lime panel is open
+        private final android.graphics.RectF panel = new android.graphics.RectF();
+        private final boolean he = String.valueOf(kav.locale()).startsWith("he");
 
         Button(Context ctx) { super(ctx); }
 
@@ -115,8 +105,17 @@ public class LimeOpen implements KavExtension {
             return dx * dx + dy * dy <= (r + 8 * d) * (r + 8 * d);
         }
 
+        // The panel sits to the left of the button: two rows, Dott over Lime.
+        private void layoutPanel() {
+            float w = 120 * d, h = 104 * d;
+            float right = cx() - r - 10 * d;
+            panel.set(right - w, cy() - h / 2f, right, cy() + h / 2f);
+        }
+
+        private String rowName(int row) { return row == 0 ? "Dott" : (he ? "\u05dc\u05d9\u05d9\u05dd" : "Lime"); }
+
         @Override protected void onDraw(Canvas c) {
-            if (!visible()) return;
+            if (!visible()) { asking = false; return; }
             float x = cx(), y = cy();
             p.setStyle(Paint.Style.FILL);
             p.setColor(Color.argb(90, 0, 0, 0));
@@ -125,45 +124,78 @@ public class LimeOpen implements KavExtension {
             c.drawCircle(x, y, r, p);
             scooter(c, x, y);
             if (down) { p.setColor(Color.argb(60, 0, 0, 0)); c.drawCircle(x, y, r, p); }
+            if (asking) {
+                layoutPanel();
+                p.setStyle(Paint.Style.FILL);
+                p.setColor(Color.BLACK);
+                c.drawRoundRect(panel, 16 * d, 16 * d, p);
+                p.setStyle(Paint.Style.STROKE);
+                p.setStrokeWidth(1 * d);
+                p.setColor(Color.argb(120, 255, 255, 255));
+                c.drawRoundRect(panel, 16 * d, 16 * d, p);
+                c.drawLine(panel.left + 12 * d, panel.centerY(), panel.right - 12 * d, panel.centerY(), p);
+                p.setStyle(Paint.Style.FILL);
+                p.setColor(Color.WHITE);
+                p.setTextAlign(Paint.Align.CENTER);
+                p.setTextSize(18 * d);
+                for (int row = 0; row < 2; row++) {
+                    float ry = panel.top + panel.height() * (row + 0.5f) / 2f;
+                    c.drawText(rowName(row), panel.centerX(), ry - (p.ascent() + p.descent()) / 2f, p);
+                }
+            }
         }
 
-        // A scooter in white: the deck, the stem up to the handlebar, and two wheels.
+        // A scooter in white: the deck, the stem up to the handlebar, and two wheels, about 20 dp wide.
         private void scooter(Canvas c, float x, float y) {
-            float u = r / 26f; // 1 = a 52 dp button's 1 dp
+            float k = r / 26f; // pixels for one unit
             p.setColor(Color.WHITE);
             p.setStyle(Paint.Style.STROKE);
             p.setStrokeCap(Paint.Cap.ROUND);
             p.setStrokeJoin(Paint.Join.ROUND);
-            p.setStrokeWidth(2.6f * u * d);
+            p.setStrokeWidth(2.2f * k);
             Path path = new Path();
-            path.moveTo(x - 12 * u * d, y + 6 * u * d);   // back of the deck
-            path.lineTo(x + 6 * u * d, y + 6 * u * d);    // to the front wheel
-            path.lineTo(x + 8 * u * d, y - 11 * u * d);   // the stem up
-            path.lineTo(x + 3 * u * d, y - 12 * u * d);   // the handlebar
+            path.moveTo(x - 10 * k, y + 4 * k);   // back of the deck
+            path.lineTo(x + 6 * k, y + 4 * k);    // to the front wheel
+            path.lineTo(x + 8 * k, y - 9 * k);    // the stem up
+            path.lineTo(x + 4 * k, y - 10 * k);   // the handlebar
             c.drawPath(path, p);
-            p.setStyle(Paint.Style.STROKE);
-            p.setStrokeWidth(2.2f * u * d);
-            c.drawCircle(x - 12 * u * d, y + 10 * u * d, 3.2f * u * d, p);   // back wheel
-            c.drawCircle(x + 6 * u * d, y + 10 * u * d, 3.2f * u * d, p);    // front wheel
+            p.setStrokeWidth(1.8f * k);
+            c.drawCircle(x - 10 * k, y + 8 * k, 2.8f * k, p);   // back wheel
+            c.drawCircle(x + 6 * k, y + 8 * k, 2.8f * k, p);    // front wheel
             p.setStyle(Paint.Style.FILL);
         }
 
-        // A touch off the button isn't taken, so it goes on to Kav's map.
+        // A touch off the button and the panel isn't taken, so it goes on to Kav's map.
         @Override public boolean onTouchEvent(MotionEvent e) {
             if (!visible()) return false;
+            float x = e.getX(), y = e.getY();
             switch (e.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
-                    if (!inside(e.getX(), e.getY())) return false;
+                    if (asking) {
+                        layoutPanel();
+                        if (panel.contains(x, y)) { down = false; return true; }
+                    }
+                    if (!inside(x, y)) {
+                        if (asking) { asking = false; invalidate(); }
+                        return false;
+                    }
                     down = true; invalidate(); return true;
                 case MotionEvent.ACTION_UP:
-                    boolean tap = down && inside(e.getX(), e.getY());
-                    down = false; invalidate();
-                    if (tap) ask(getContext());
+                    if (asking && panel.contains(x, y)) {
+                        int row = y < panel.centerY() ? 0 : 1;
+                        asking = false; invalidate();
+                        open(row == 0 ? DOTT : LIME);
+                        return true;
+                    }
+                    boolean tap = down && inside(x, y);
+                    down = false;
+                    if (tap) asking = !asking;
+                    invalidate();
                     return true;
                 case MotionEvent.ACTION_CANCEL:
                     down = false; invalidate(); return true;
                 default:
-                    return down;
+                    return down || (asking && panel.contains(x, y));
             }
         }
     }
