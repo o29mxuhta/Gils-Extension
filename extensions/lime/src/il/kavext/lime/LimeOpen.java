@@ -1,6 +1,7 @@
 package il.kavext.lime;
 
 import android.content.ActivityNotFoundException;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Canvas;
@@ -84,9 +85,13 @@ public class LimeOpen implements KavExtension {
         }
     }
 
-    // 1. the app itself, by package (no lookup, so Android's package hiding doesn't matter), 2. its store page.
+    // 1. the app itself (Dott by its activity's name, else by package), 2. its store page.
     private void open(String p) {
         Context ctx = kav.context();
+        // Dott's launcher activity by name: an explicit intent isn't subject to Android's package hiding, which makes the
+        // package-only intent below fail for an app Kav isn't declared to see.
+        if (p.equals(DOTT) && launch(ctx, new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                .setComponent(new ComponentName(DOTT, "com.ridedott.rider.MainActivity")))) return;
         if (launch(ctx, new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(p))) return;
         if (launch(ctx, new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=" + p)))) return;
         if (!launch(ctx, new Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=" + p))))
