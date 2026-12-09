@@ -1,0 +1,45 @@
+{
+  "format": 1,
+  "name": "manual-plan",
+  "displayName": "Manual plan",
+  "displayNameHe": "תכנון ידני",
+  "version": "1.0.0",
+  "release": 1,
+  "minKav": 48,
+  "api": 5,
+  "description": "Plan a route yourself, line by line, from Kav issue 129. On a page of its own (pinnable as a tab, and from a row on Home), add the lines you want to take, each with the stop you get on and the stop you get off at, and see the next departures of your line at the boarding stop and everything leaving the transfer stop, with live times where Kav has them. Show on the map marks the stops and links them on Kav's Live map; a line's row opens Kav's own line page. A second mode finds a route to a line as the destination: any of its stops, not a specific one (the light rail, say). Its stops come from Kav's public weekly timetable file (the same public file Kav downloads from GitHub, checked against its published checksum, refreshed about weekly); the routes to its stops come from Kav's own planner, so those searches go to Kav's server as any Kav search does. The chain itself and the departures use only what is on the phone. The phone's location is read only for a search from the current location.",
+  "descriptionHe": "מתכננים מסלול בעצמכם, קו אחר קו, מאישיו 129 של Kav. בעמוד משלו (אפשר להצמיד כטאב, וגם משורה בדף הבית) מוסיפים את הקווים שרוצים לקחת, לכל אחד תחנת עלייה ותחנת ירידה, ורואים את היציאות הקרובות של הקו בתחנת העלייה ואת כל מה שיוצא מתחנת ההחלפה, עם זמן אמת כש-Kav מכיר. \"הצג על המפה\" מסמן את התחנות ומחבר ביניהן על מפת Kav החיה; שורת הקו פותחת את עמוד הקו של Kav. מצב שני מוצא מסלול אל קו כיעד: תחנה כלשהי שלו, לא תחנה ספציפית (הרק\"ל, למשל). התחנות באות מקובץ לוח הזמנים השבועי הציבורי של Kav (אותו קובץ ש-Kav מורידה מ-GitHub, נבדק מול סכום הבקרה שפורסם, ומתרענן בערך פעם בשבוע); המסלולים לתחנות באים מהמתכנן של Kav עצמה, ולכן החיפושים האלה נשלחים לשרת של Kav כמו כל חיפוש. השרשרת עצמה והיציאות משתמשות רק במה שעל הטלפון. המיקום נקרא רק לחיפוש מהמיקום הנוכחי.",
+  "native": { "dex": "classes.dex", "entry": "il.kavext.manualplan.ManualPlan" },
+  "permissions": ["internet"],
+  "adds": ["map", "location"],
+  "contributions": [
+    { "id": "screens", "capability": "page.provide" },
+    { "id": "home", "capability": "slot.home" }
+  ],
+  "pages": [
+    { "id": "plan", "title": { "en": "Manual plan", "he": "תכנון ידני" }, "tab": true }
+  ],
+  "reasons": {
+    "page.provide": {
+      "en": "A page where you build a route yourself, line by line",
+      "he": "עמוד שבו בונים מסלול בעצמכם, קו אחר קו"
+    },
+    "slot.home": {
+      "en": "A row on Home that opens the manual planning page",
+      "he": "שורה בדף הבית שפותחת את עמוד התכנון הידני"
+    },
+    "map": {
+      "en": "Marks your chosen stops and links them on Kav's Live map",
+      "he": "מסמן את התחנות שבחרת ומחבר ביניהן על מפת Kav החיה"
+    },
+    "location": {
+      "en": "Reads the phone's location only when you search from the current location",
+      "he": "קורא את מיקום הטלפון רק כשמחפשים מהמיקום הנוכחי"
+    },
+    "permissions": {
+      "en": "Downloads Kav's public weekly timetable file from GitHub for the destination-is-a-line search",
+      "he": "מוריד מ-GitHub את קובץ לוח הזמנים השבועי הציבורי של Kav, לחיפוש של קו כיעד"
+    }
+  },
+  "issues": "https://github.com/o29mxuhta/Gils-Extension/issues"
+}
