@@ -6,6 +6,7 @@ import android.location.LocationManager;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
+import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -172,7 +173,10 @@ public class ManualPlan implements KavExtension {
                 View chip = kav.ui().chip(ctx, S("כיוון: ", "To: ") + dirNames[d], chosenDir == d, () -> { chosenDir = di; new Thread(this::caseB).start(); });
                 chips.addView(chip);
             }
-            body.addView(chips);
+            HorizontalScrollView hs = new HorizontalScrollView(ctx);
+            hs.setHorizontalScrollBarEnabled(false);
+            hs.addView(chips);
+            body.addView(hs);
         }
         if (!status.isEmpty()) body.addView(note(ctx, status));
         for (final JSONObject r : results) {
