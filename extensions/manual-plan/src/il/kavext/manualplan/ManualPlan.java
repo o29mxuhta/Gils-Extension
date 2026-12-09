@@ -1,10 +1,13 @@
 package il.kavext.manualplan;
 
+import android.app.AlertDialog;
 import android.content.Context;
+import android.graphics.drawable.GradientDrawable;
 import android.location.Location;
 import android.location.LocationManager;
 import android.os.Handler;
 import android.os.Looper;
+import android.view.Gravity;
 import android.view.View;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
@@ -249,7 +252,7 @@ public class ManualPlan implements KavExtension {
         btns.setOrientation(LinearLayout.HORIZONTAL);
         addBtn(btns, kav.ui().button(ctx, S("הוסף", "Add"), true, () -> {
             if (draftLine.isEmpty() || draftBoard == null || draftAlight == null) {
-                kav.ui().dialog(ctx, S("חסר", "Missing"), S("צריך מספר קו ושתי תחנות.", "A line number and both stops are needed."), "OK", () -> {});
+                missingDialog(ctx);
                 return;
             }
             Leg leg = new Leg(); leg.line = draftLine; leg.board = draftBoard; leg.alight = draftAlight;
@@ -258,6 +261,45 @@ public class ManualPlan implements KavExtension {
         }), 2);
         addBtn(btns, kav.ui().button(ctx, S("ביטול", "Cancel"), false, () -> { wizard = false; refreshUI(); }), 1);
         body.addView(btns);
+    }
+
+    // Kav's own dialog keeps its texts left-aligned in Hebrew, so this one is drawn here: the texts follow the
+    // locale (right in Hebrew), in Kav's colours, with Kav's own buttons.
+    private void missingDialog(final Context ctx) {
+        LinearLayout col = new LinearLayout(ctx);
+        col.setOrientation(LinearLayout.VERTICAL);
+        int pad = (int) kav.ui().dp("gap4");
+        col.setPadding(pad, pad, pad, pad / 2);
+
+        TextView title = new TextView(ctx);
+        title.setText(S("חסר", "Missing"));
+        title.setTextColor(kav.ui().color("text"));
+        title.setTextSize(ui2("headline"));
+        title.setGravity(Gravity.END);
+        col.addView(title);
+
+        TextView msg = new TextView(ctx);
+        msg.setText(S("צריך מספר קו ושתי תחנות.", "A line number and both stops are needed."));
+        msg.setTextColor(kav.ui().color("textSecondary"));
+        msg.setTextSize(ui2("body"));
+        msg.setGravity(Gravity.END);
+        LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        mp.topMargin = (int) kav.ui().dp("gap2");
+        msg.setLayoutParams(mp);
+        col.addView(msg);
+
+        final AlertDialog dialog = new AlertDialog.Builder(ctx).setView(col).create();
+        LinearLayout btns = new LinearLayout(ctx);
+        btns.setOrientation(LinearLayout.HORIZONTAL);
+        addBtn(btns, kav.ui().button(ctx, S("ביטול", "Cancel"), false, dialog::dismiss), 1);
+        addBtn(btns, kav.ui().button(ctx, S("אישור", "OK"), true, dialog::dismiss), 1);
+        col.addView(btns);
+
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(kav.ui().color("surfaceRaised"));
+        bg.setCornerRadius(kav.ui().dp("rCard"));
+        if (dialog.getWindow() != null) dialog.getWindow().setBackgroundDrawable(bg);
+        dialog.show();
     }
 
     // The place the rider picked, resolved to the nearest stop in Kav's timetable.
