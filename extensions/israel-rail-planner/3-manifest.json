@@ -1,0 +1,32 @@
+{
+  "format": 1,
+  "name": "israel-rail-planner",
+  "displayName": "Israel Railways planner",
+  "displayNameHe": "מתכנן רכבת ישראל",
+  "version": "1.1.0",
+  "release": 2,
+  "minKav": 48,
+  "api": 5,
+  "description": "Plans train trips with Israel Railways' own timetable service, in a results tab of its own beside Kav's. It looks for the stations nearest to where you start and where you go, walks to and from them, and shows the railway's trains between them, with changes at stations. Train trips only, no buses. Times include the delays the railway reports. A search sends the two stations and the date to rail-api.rail.co.il, with the public key its website sends, and your phone's address as any request does, not to Kav's server.",
+  "descriptionHe": "מתכנן נסיעות ברכבת עם שירות לוח הזמנים של רכבת ישראל עצמה, בלשונית משלו בתוצאות לצד זו של Kav. הוא מוצא את התחנות הקרובות להתחלה ולסיום, מוסיף הליכה אליהן וממנן, ומציג את רכבות הרכבת ביניהן, כולל החלפות בתחנות. נסיעות ברכבת בלבד, בלי אוטובוסים. הזמנים כוללים את האיחורים שרכבת ישראל מדווחת. חיפוש שולח את שתי התחנות והתאריך אל rail-api.rail.co.il עם המפתח הציבורי שהאתר שלה שולח, וכתובת הטלפון כמו בכל בקשה, לא אל השרת של Kav.",
+  "native": {
+    "dex": "classes.dex",
+    "entry": "il.kavext.railplanner.RailPlanner"
+  },
+  "permissions": [
+    "internet"
+  ],
+  "contributions": [
+    {
+      "id": "planner",
+      "capability": "plan.provide"
+    }
+  ],
+  "reasons": {
+    "plan.provide": {
+      "en": "Plans train trips with Israel Railways' timetable, and sends each search's two stations and date to rail-api.rail.co.il",
+      "he": "מתכנן נסיעות ברכבת לפי לוח הזמנים של רכבת ישראל, ושולח את שתי התחנות והתאריך של כל חיפוש אל rail-api.rail.co.il"
+    }
+  },
+  "issues": "https://github.com/o29mxuhta/Gils-Extension/issues"
+}
