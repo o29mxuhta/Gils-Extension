@@ -183,7 +183,7 @@ public class ManualPlan implements KavExtension {
 
     private void addBtn(LinearLayout row, View b, int weight) {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, weight);
-        int g = (int) kav.ui().dp("gap1");
+        int g = (int) kav.ui().dp("gap2");
         lp.setMargins(g, g, g, g);
         b.setLayoutParams(lp);
         row.addView(b);
