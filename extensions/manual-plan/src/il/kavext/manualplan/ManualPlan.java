@@ -152,7 +152,7 @@ public class ManualPlan implements KavExtension {
                 legs.clear(); saveLegs(); kav.map().clear(); refreshUI();
             }), 2);
         }
-        body.addView(btns);
+        addRow(btns);
 
         body.addView(kav.ui().header(ctx, S("יעד: קו", "Destination: a line")));
         body.addView(note(ctx, S("מוצאים מסלול לתחנה כלשהי של הקו, לא לתחנה ספציפית (למשל הרק\"ל).", "Find a route to any stop of a line, not a specific one (the light rail, say).")));
@@ -167,7 +167,7 @@ public class ManualPlan implements KavExtension {
             dirs = null; dirNames = null; chosenDir = -1;
             refreshUI();
         }), 1);
-        body.addView(dbtns);
+        addRow(dbtns);
         if (dirNames != null && dirNames.length > 1) {
             LinearLayout chips = new LinearLayout(ctx);
             chips.setOrientation(LinearLayout.HORIZONTAL);
@@ -186,6 +186,14 @@ public class ManualPlan implements KavExtension {
             body.addView(kav.ui().row(ctx, "bus", r.optString("chain"),
                 S("ירידה ב", "Get off at ") + r.optString("stopName") + " · " + minutes(r.optLong("arr") - r.optLong("dep")), () -> openKavPlan(ctx, r)));
         }
+    }
+
+    // Button rows get extra room above them, so they sit clear of the fields.
+    private void addRow(LinearLayout row) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = (int) kav.ui().dp("gap4");
+        row.setLayoutParams(lp);
+        body.addView(row);
     }
 
     private void addBtn(LinearLayout row, View b, int weight) {
@@ -260,7 +268,7 @@ public class ManualPlan implements KavExtension {
             wizard = false; refreshUI(); refreshDepartures();
         }), 2);
         addBtn(btns, kav.ui().button(ctx, S("ביטול", "Cancel"), false, () -> { wizard = false; refreshUI(); }), 1);
-        body.addView(btns);
+        addRow(btns);
     }
 
     // Kav's own dialog keeps its texts left-aligned in Hebrew, so this one is drawn here: the texts follow the
