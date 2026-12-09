@@ -14,16 +14,10 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-import java.io.BufferedInputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
-import java.io.IOException;
-import java.io.InputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -33,7 +27,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.TimeZone;
-import java.util.zip.GZIPInputStream;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -51,13 +44,9 @@ import kav.kavapp.api.KavMap;
 // line page with the line's real shape.
 //
 // Case 2, destination = a line: pick a line (and direction) and the extension finds the best way to any of its
-// stops, not a specific one. The line's stops come from Kav's public weekly timetable file (KAV6, the same file
-// Kav downloads from GitHub, checked against its published checksum, refreshed about weekly); the routes to its
-// stops come from Kav's own planner, so those searches go to Kav's server as any Kav search does.
+// stops, not a specific one. Everything comes from Kav itself (its stops, boards, live vehicles and planner); the
+// extension downloads nothing.
 public class ManualPlan implements KavExtension {
-    static final String BASE = "https://github.com/ImNoammm/kav/releases/download/timetable/";
-    static final long REFRESH_S = 6L * 86_400, STALE_S = 21L * 86_400;
-
     private Kav kav;
     private boolean he;
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -70,8 +59,8 @@ public class ManualPlan implements KavExtension {
     // Destination = a line (case 2).
     private Stop from;                 // null: the phone's current location
     private String destLine = "";
-    private List<int[]> dirs;          // per direction: ordered stop indices of a representative trip
-    private String[] dirNames;         // per direction: its last stop's name
+    private List<List<Stop>> dirs;     // per direction (the boards' "to"): the line's stops found in Kav
+    private String[] dirNames;         // per direction: where it goes
     private int chosenDir = -1;
     private final List<JSONObject> results = new ArrayList<>(); // {stopName, lat, lon, arr, dep, chain}
     private String status = "";
@@ -252,10 +241,10 @@ public class ManualPlan implements KavExtension {
         body.addView(kav.ui().textField(ctx, draftLine, S("מספר קו", "Line number"), false, "done", t -> draftLine = t.trim()));
         body.addView(kav.ui().row(ctx, "pin", S("תחנת עלייה", "Boarding stop"),
             draftBoard == null ? S("לחץ לבחירה", "Tap to pick") : draftBoard.name,
-            () -> kav.pickPlace(p -> { draftBoard = resolve(p); refreshUI(); })));
+            () -> kav.pickPlace(p -> new Thread(() -> { draftBoard = resolve(p); refreshUI(); }).start())));
         body.addView(kav.ui().row(ctx, "pin", S("תחנת ירידה", "Alighting stop"),
             draftAlight == null ? S("לחץ לבחירה", "Tap to pick") : draftAlight.name,
-            () -> kav.pickPlace(p -> { draftAlight = resolve(p); refreshUI(); })));
+            () -> kav.pickPlace(p -> new Thread(() -> { draftAlight = resolve(p); refreshUI(); }).start())));
         LinearLayout btns = new LinearLayout(ctx);
         btns.setOrientation(LinearLayout.HORIZONTAL);
         addBtn(btns, kav.ui().button(ctx, S("הוסף", "Add"), true, () -> {
@@ -310,28 +299,38 @@ public class ManualPlan implements KavExtension {
         dialog.show();
     }
 
-    // The place the rider picked, resolved to the nearest stop in Kav's timetable.
+    // The place the rider picked, resolved to a stop in Kav's own data: the nearest one whose board lists the line
+    // (when a line number is typed), else the nearest stop. Asks the network, so never on the main thread.
     private Stop resolve(String placeJson) {
         if (placeJson == null) return null;
         try {
             JSONObject p = new JSONObject(placeJson);
             double lat = p.getDouble("lat"), lon = p.getDouble("lon");
-            String near = kav.stops(new JSONObject().put("near", new JSONArray().put(lat).put(lon)).put("limit", 1).toString());
-            if (near != null) {
-                JSONArray a = new JSONArray(near);
-                if (a.length() > 0) {
-                    JSONObject s = a.getJSONObject(0);
-                    Stop st = new Stop();
-                    st.ref = s.getString("stop");
-                    st.name = stopName(s);
-                    st.lat = s.getDouble("lat"); st.lon = s.getDouble("lon");
-                    return st;
+            JSONArray a = stopsNear(lat, lon, 8);
+            if (a.length() > 0) {
+                String line = draftLine == null ? "" : draftLine.trim();
+                if (!line.isEmpty()) {
+                    for (int i = 0; i < a.length(); i++) {
+                        JSONObject s = a.getJSONObject(i);
+                        if (serves(s.getString("stop"), line)) return stopOf(s);
+                    }
                 }
+                return stopOf(a.getJSONObject(0));
             }
             Stop st = new Stop();
             st.ref = ""; st.name = p.optString("name", "?"); st.lat = lat; st.lon = lon;
             return st;
         } catch (Exception e) { kav.log("resolve: " + e); return null; }
+    }
+
+    private boolean serves(String stopRef, String line) {
+        try {
+            String r = kav.departures(new JSONObject().put("stop", stopRef).put("limit", 100).toString());
+            if (r == null) return false;
+            JSONArray a = new JSONArray(r);
+            for (int i = 0; i < a.length(); i++) if (line.equalsIgnoreCase(a.getJSONObject(i).optString("line", "").trim())) return true;
+        } catch (Exception e) { kav.log("serves: " + e); }
+        return false;
     }
 
     private String stopName(JSONObject s) {
@@ -402,6 +401,7 @@ public class ManualPlan implements KavExtension {
     }
 
     // ---- case 2: destination = a line ----
+    // Everything comes from Kav itself: its stops, its departure boards, its live vehicles and its planner.
 
     private void caseB() {
         try {
@@ -410,26 +410,24 @@ public class ManualPlan implements KavExtension {
             if (number.isEmpty()) { status = S("כתוב מספר קו קודם.", "Type a line number first."); refreshUI(); return; }
             double[] at = fromPoint();
             if (at == null) { status = S("אין מיקום נוכחי; בחר מוצא בשורה למעלה.", "No current location; pick a start point above."); refreshUI(); return; }
-            Timetable tt = timetable(bodyCtx, kav);
             if (dirs == null || !number.equals(lastNumber)) {
-                findDirections(tt, number);
+                status = S("מחפש את תחנות הקו ב-Kav…", "Finding the line's stops in Kav…"); refreshUI();
+                findDirections(number, at);
                 lastNumber = number;
             }
-            if (dirs == null || dirs.isEmpty()) { status = S("הקו לא נמצא בלוח הזמנים.", "The line isn't in the timetable."); refreshUI(); return; }
+            if (dirs == null || dirs.isEmpty()) { status = S("Kav לא מצאה תחנות של הקו.", "Kav found no stops for that line."); refreshUI(); return; }
             if (dirs.size() > 1 && chosenDir < 0) { status = S("בחר כיוון.", "Pick a direction."); refreshUI(); return; }
-            int[] seq = dirs.get(Math.max(0, chosenDir));
-            // The stops nearest the start, at most 6, each planned with Kav's own planner.
-            List<int[]> cand = new ArrayList<>();
-            for (int s : seq) cand.add(new int[] {s, (int) metres(at[0], at[1], tt.lat[s], tt.lon[s])});
-            Collections.sort(cand, (a, b) -> Integer.compare(a[1], b[1]));
+            List<Stop> seq = new ArrayList<>(dirs.get(Math.max(0, chosenDir)));
+            // The line's stops nearest the start, at most 6, each planned with Kav's own planner.
+            final double[] from0 = at;
+            Collections.sort(seq, (x, y) -> Double.compare(metres(from0[0], from0[1], x.lat, x.lon), metres(from0[0], from0[1], y.lat, y.lon)));
             status = S("בודק מסלולים…", "Checking routes…"); refreshUI();
             List<JSONObject> found = new ArrayList<>();
-            for (int i = 0; i < Math.min(6, cand.size()); i++) {
-                int s = cand.get(i)[0];
-                JSONObject best = planTo(tt, at, s);
+            for (int i = 0; i < Math.min(6, seq.size()); i++) {
+                JSONObject best = planTo(at, seq.get(i));
                 if (best != null) found.add(best);
             }
-            Collections.sort(found, (a, b) -> Long.compare(a.optLong("arr"), b.optLong("arr")));
+            Collections.sort(found, (x, y) -> Long.compare(x.optLong("arr"), y.optLong("arr")));
             results.clear();
             for (int i = 0; i < Math.min(3, found.size()); i++) results.add(found.get(i));
             status = found.isEmpty() ? S("לא נמצא מסלול לתחנות הקו.", "No route found to the line's stops.") : "";
@@ -455,37 +453,70 @@ public class ManualPlan implements KavExtension {
         return null;
     }
 
-    // The line's trips, clustered by direction (their last stop): the longest stop sequence of each.
-    private void findDirections(Timetable tt, String number) {
+    private Stop stopOf(JSONObject s) {
+        Stop st = new Stop();
+        st.ref = s.optString("stop"); st.name = stopName(s); st.lat = s.optDouble("lat"); st.lon = s.optDouble("lon");
+        return st;
+    }
+
+    private JSONArray stopsNear(double lat, double lon, int limit) {
+        try {
+            String r = kav.stops(new JSONObject().put("near", new JSONArray().put(lat).put(lon)).put("limit", limit).toString());
+            return r == null ? new JSONArray() : new JSONArray(r);
+        } catch (Exception e) { kav.log("stopsNear: " + e); return new JSONArray(); }
+    }
+
+    // Kav has no "stops of a line" call, so the line's stops are found from Kav's own boards: the stops around the
+    // start and around the line's live vehicles, kept when their departure board lists the line. Direction = the
+    // board's "to".
+    private void findDirections(String number, double[] at) {
         dirs = new ArrayList<>(); dirNames = null; chosenDir = -1;
-        HashMap<Integer, int[]> byLast = new HashMap<>();
-        for (int r = 0; r < tt.rShort.length; r++) {
-            if (!tt.rShort[r].trim().equalsIgnoreCase(number)) continue;
-            for (int i = 0; i < tt.tripRoute.length; i++) {
-                if (tt.tripRoute[i] != r) continue;
-                int a = tt.tripStart[i], b = tt.tripStart[i + 1];
-                if (b - a < 2) continue;
-                int last = tt.stStop[b - 1];
-                int[] old = byLast.get(last);
-                if (old == null || b - a > old.length) byLast.put(last, Arrays.copyOfRange(tt.stStop, a, b));
+        java.util.LinkedHashMap<String, JSONObject> cand = new java.util.LinkedHashMap<>();
+        JSONArray near = stopsNear(at[0], at[1], 12);
+        for (int i = 0; i < near.length(); i++) { JSONObject o = near.optJSONObject(i); if (o != null) cand.put(o.optString("stop"), o); }
+        try {
+            String v = kav.vehicles(new JSONObject().put("line", number).toString());
+            if (v != null) {
+                JSONArray va = new JSONArray(v);
+                int step = Math.max(1, va.length() / 20);
+                for (int i = 0; i < va.length() && cand.size() < 60; i += step) {
+                    JSONObject o = va.getJSONObject(i);
+                    JSONArray ns = stopsNear(o.getDouble("lat"), o.getDouble("lon"), 3);
+                    for (int k = 0; k < ns.length(); k++) { JSONObject n = ns.optJSONObject(k); if (n != null) cand.put(n.optString("stop"), n); }
+                }
             }
+        } catch (Exception e) { kav.log("vehicles: " + e); }
+        java.util.LinkedHashMap<String, java.util.LinkedHashMap<String, Stop>> byDir = new java.util.LinkedHashMap<>();
+        for (JSONObject c : cand.values()) {
+            try {
+                String r = kav.departures(new JSONObject().put("stop", c.getString("stop")).put("limit", 100).toString());
+                if (r == null) continue;
+                JSONArray a = new JSONArray(r);
+                for (int i = 0; i < a.length(); i++) {
+                    JSONObject d = a.getJSONObject(i);
+                    if (!number.equalsIgnoreCase(d.optString("line", "").trim())) continue;
+                    String to = d.optString("to", "").trim();
+                    if (to.isEmpty()) to = "?";
+                    java.util.LinkedHashMap<String, Stop> m = byDir.get(to);
+                    if (m == null) { m = new java.util.LinkedHashMap<>(); byDir.put(to, m); }
+                    if (!m.containsKey(c.getString("stop"))) m.put(c.getString("stop"), stopOf(c));
+                }
+            } catch (Exception e) { kav.log("board: " + e); }
         }
-        for (HashMap.Entry<Integer, int[]> e : byLast.entrySet()) {
-            dirs.add(e.getValue());
+        List<String> names = new ArrayList<>();
+        for (java.util.Map.Entry<String, java.util.LinkedHashMap<String, Stop>> e : byDir.entrySet()) {
+            names.add(e.getKey());
+            dirs.add(new ArrayList<>(e.getValue().values()));
         }
-        dirNames = new String[dirs.size()];
-        for (int i = 0; i < dirs.size(); i++) {
-            int[] seq = dirs.get(i);
-            dirNames[i] = tt.name[seq[seq.length - 1]];
-        }
+        dirNames = names.toArray(new String[0]);
         if (dirs.size() == 1) chosenDir = 0;
     }
 
-    private JSONObject planTo(Timetable tt, double[] at, int s) {
+    private JSONObject planTo(double[] at, Stop s) {
         try {
             String ans = kav.plan(new JSONObject()
                 .put("from", new JSONArray().put(at[0]).put(at[1]))
-                .put("to", new JSONArray().put(tt.lat[s]).put(tt.lon[s]))
+                .put("to", new JSONArray().put(s.lat).put(s.lon))
                 .put("at", 0).put("way", "d").toString());
             if (ans == null) return null;
             JSONArray routes = new JSONObject(ans).optJSONArray("routes");
@@ -507,12 +538,17 @@ public class ManualPlan implements KavExtension {
                 }
                 if (rides == 0) continue;
                 if (best == null || r.optLong("arr") < best.optLong("arr")) {
-                    r.put("stopName", tt.name[s]).put("chain", chain.toString());
+                    r.put("stopName", s.name).put("chain", chain.toString());
                     best = r;
                 }
             }
             return best;
         } catch (Exception e) { kav.log("planTo: " + e); return null; }
+    }
+
+    static double metres(double a1, double o1, double a2, double o2) {
+        double dy = (a2 - a1) * 111_320.0, dx = (o2 - o1) * 111_320.0 * Math.cos(Math.toRadians((a1 + a2) / 2));
+        return Math.sqrt(dx * dx + dy * dy);
     }
 
     private void openKavPlan(Context ctx, JSONObject r) {
@@ -561,141 +597,4 @@ public class ManualPlan implements KavExtension {
     }
 
     private static Stop stopFrom(JSONObject j) { Stop s = new Stop(); s.ref = j.optString("ref"); s.name = j.optString("name"); s.lat = j.optDouble("lat"); s.lon = j.optDouble("lon"); return s; }
-
-    // ---- Kav's weekly timetable file (KAV6), as Kav itself takes it from GitHub ----
-
-    static final class Timetable {
-        int nS; double[] lat, lon; int[] code; String[] name;
-        String[] agency; String[] rShort, rLong; int[] rType, rAgency;
-        int[] tripRoute, tripStart, tripDays, stStop, stDep;
-    }
-
-    static final class In {
-        final InputStream s; In(InputStream s) { this.s = s; }
-        int vi() throws IOException {
-            int sh = 0, r = 0, x;
-            do {
-                x = s.read();
-                if (x < 0) throw new IOException("bundle ends early");
-                r |= (x & 0x7f) << sh; sh += 7;
-                if (sh > 35) throw new IOException("bad varint");
-            } while ((x & 0x80) != 0);
-            return (r >>> 1) ^ -(r & 1);
-        }
-        String vs() throws IOException {
-            int n = vi();
-            if (n < 0 || n > 100_000) throw new IOException("bad string");
-            byte[] b = new byte[n];
-            int at = 0;
-            while (at < n) { int g = s.read(b, at, n - at); if (g < 0) throw new IOException("bundle ends early"); at += g; }
-            return new String(b, StandardCharsets.UTF_8);
-        }
-    }
-
-    static Timetable parse(File f) throws Exception {
-        try (InputStream raw = new BufferedInputStream(new GZIPInputStream(new BufferedInputStream(new FileInputStream(f), 1 << 16), 1 << 16), 1 << 16)) {
-            byte[] m = new byte[4];
-            if (raw.read(m) != 4 || !"KAV6".equals(new String(m, StandardCharsets.US_ASCII))) throw new IOException("not a KAV6 bundle");
-            In in = new In(raw);
-            Timetable t = new Timetable();
-            int nS = in.vi(), nR = in.vi(), nT = in.vi(), nC = in.vi(), nST = in.vi();
-            if (nS < 1 || nS > 1_000_000 || nR < 0 || nT < 1 || nT > 5_000_000 || nST < 1 || nST > 60_000_000) throw new IOException("bundle sizes look wrong");
-            t.nS = nS;
-            t.agency = new String[in.vi()];
-            for (int i = 0; i < t.agency.length; i++) t.agency[i] = in.vs();
-            for (int i = 0; i < nC; i++) in.vs();
-            t.name = new String[nS]; t.lat = new double[nS]; t.lon = new double[nS]; t.code = new int[nS];
-            long la = 0, lo = 0;
-            for (int i = 0; i < nS; i++) {
-                la += in.vi(); lo += in.vi();
-                t.lat[i] = la / 1e5; t.lon[i] = lo / 1e5;
-                t.code[i] = in.vi(); in.vi(); t.name[i] = in.vs();
-            }
-            t.rShort = new String[nR]; t.rLong = new String[nR]; t.rType = new int[nR]; t.rAgency = new int[nR];
-            for (int i = 0; i < nR; i++) { t.rShort[i] = in.vs(); t.rLong[i] = in.vs(); t.rType[i] = in.vi(); t.rAgency[i] = in.vi(); }
-            t.tripRoute = new int[nT]; t.tripStart = new int[nT + 1]; t.tripDays = new int[nT];
-            t.stStop = new int[nST]; t.stDep = new int[nST];
-            int k = 0;
-            for (int i = 0; i < nT; i++) {
-                t.tripRoute[i] = in.vi(); t.tripDays[i] = in.vi();
-                int n = in.vi();
-                if (n < 0 || k + n > nST) throw new IOException("trip sizes look wrong");
-                int pt = in.vi(), ps = 0;
-                t.tripStart[i] = k;
-                for (int j = 0; j < n; j++) {
-                    int d = pt + in.vi() + in.vi(); int s = ps + in.vi();
-                    if (s < 0 || s >= nS) throw new IOException("stop out of range");
-                    t.stDep[k] = d; t.stStop[k] = s; k++;
-                    pt = d; ps = s;
-                }
-            }
-            t.tripStart[nT] = k;
-            if (k != nST) throw new IOException("stop time count differs");
-            return t;
-        }
-    }
-
-    static double metres(double a1, double o1, double a2, double o2) {
-        double dy = (a2 - a1) * 111_320.0, dx = (o2 - o1) * 111_320.0 * Math.cos(Math.toRadians((a1 + a2) / 2));
-        return Math.sqrt(dx * dx + dy * dy);
-    }
-
-    private static Timetable tt;
-    private static String ttStamp = "";
-
-    // The timetable in memory, fetched or refreshed when it is a week old and the phone is online.
-    static synchronized Timetable timetable(Context ctx, Kav kav) throws Exception {
-        File dir = new File(ctx.getFilesDir(), "manual-plan");
-        dir.mkdirs();
-        File body = new File(dir, "il.kav.gz"), man = new File(dir, "manifest.json");
-        long now = System.currentTimeMillis() / 1000;
-        boolean have = body.isFile() && man.isFile();
-        if (!have || now - body.lastModified() / 1000 > REFRESH_S) {
-            try { refresh(dir, body, man, have, kav); } catch (Exception e) { kav.log("refresh failed: " + e); }
-        }
-        if (!body.isFile() || !man.isFile()) throw new IOException("no timetable yet and no way to get one (offline?)");
-        if (now - body.lastModified() / 1000 > STALE_S) throw new IOException("the saved timetable is more than 3 weeks old");
-        String stamp = body.lastModified() + ":" + body.length();
-        if (tt == null || !stamp.equals(ttStamp)) { tt = null; tt = parse(body); ttStamp = stamp; kav.log("timetable read: " + tt.nS + " stops"); }
-        return tt;
-    }
-
-    static byte[] get(String url, int limit) throws IOException {
-        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
-        c.setConnectTimeout(10_000); c.setReadTimeout(25_000);
-        c.setRequestProperty("User-Agent", "Kav manual-plan extension");
-        try {
-            if (c.getResponseCode() != 200) throw new IOException("HTTP " + c.getResponseCode());
-            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
-            try (InputStream s = c.getInputStream()) {
-                byte[] b = new byte[1 << 16]; int n;
-                while ((n = s.read(b)) > 0) { out.write(b, 0, n); if (out.size() > limit) throw new IOException("too big"); }
-            }
-            return out.toByteArray();
-        } finally { c.disconnect(); }
-    }
-
-    static String hex(byte[] d) { StringBuilder s = new StringBuilder(); for (byte x : d) s.append(String.format("%02x", x)); return s.toString(); }
-
-    static void refresh(File dir, File body, File man, boolean have, Kav kav) throws Exception {
-        byte[] m = get(BASE + "manifest.json", 4096);
-        JSONObject j = new JSONObject(new String(m, StandardCharsets.UTF_8));
-        if (!"KAV6".equals(j.optString("format")) || j.optInt("days") != 7) throw new IOException("manifest not as expected");
-        String sha = j.getString("sha256");
-        long size = j.getLong("size");
-        if (have) {
-            JSONObject old = new JSONObject(new String(java.nio.file.Files.readAllBytes(man.toPath()), StandardCharsets.UTF_8));
-            if (sha.equals(old.optString("sha256"))) { body.setLastModified(System.currentTimeMillis()); return; }
-        }
-        if (size < 1000 || size > 60_000_000) throw new IOException("size looks wrong");
-        byte[] b = get(BASE + "il.kav.gz", 60_000_000);
-        if (b.length != size || !sha.equals(hex(MessageDigest.getInstance("SHA-256").digest(b)))) throw new IOException("checksum differs");
-        File tmp = new File(dir, "il.kav.gz.part");
-        try (FileOutputStream o = new FileOutputStream(tmp)) { o.write(b); }
-        Timetable check = parse(tmp); // refuse a file that doesn't read
-        if (check.nS < 1) throw new IOException("empty");
-        if (!tmp.renameTo(body)) throw new IOException("can't save");
-        try (FileOutputStream o = new FileOutputStream(man)) { o.write(m); }
-        kav.log("timetable refreshed " + j.optString("from"));
-    }
 }
