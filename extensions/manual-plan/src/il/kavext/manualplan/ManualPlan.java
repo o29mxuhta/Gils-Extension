@@ -141,12 +141,12 @@ public class ManualPlan implements KavExtension {
         for (int i = 0; i < legs.size(); i++) body.addView(legCard(ctx, i));
         LinearLayout btns = new LinearLayout(ctx);
         btns.setOrientation(LinearLayout.HORIZONTAL);
-        addBtn(btns, kav.ui().button(ctx, S("הוסף קו", "Add a line"), true, () -> { wizard = true; draftLine = ""; draftBoard = null; draftAlight = null; refreshUI(); }), 1);
+        addBtn(btns, kav.ui().button(ctx, S("הוסף קו", "Add a line"), true, () -> { wizard = true; draftLine = ""; draftBoard = null; draftAlight = null; refreshUI(); }), 3);
         if (!legs.isEmpty()) {
-            addBtn(btns, kav.ui().button(ctx, S("הצג על המפה", "Show on the map"), false, this::drawOnMap), 1);
+            addBtn(btns, kav.ui().button(ctx, S("הצג על המפה", "Show on the map"), false, this::drawOnMap), 3);
             addBtn(btns, kav.ui().button(ctx, S("נקה", "Clear"), false, () -> {
                 legs.clear(); saveLegs(); kav.map().clear(); refreshUI();
-            }), 1);
+            }), 2);
         }
         body.addView(btns);
 
@@ -157,7 +157,12 @@ public class ManualPlan implements KavExtension {
         body.addView(kav.ui().textField(ctx, destLine, S("מספר קו יעד", "Destination line number"), false, "done", t -> destLine = t.trim()));
         LinearLayout dbtns = new LinearLayout(ctx);
         dbtns.setOrientation(LinearLayout.HORIZONTAL);
-        addBtn(dbtns, kav.ui().button(ctx, S("מצא מסלול", "Find a route"), true, () -> new Thread(this::caseB).start()), 1);
+        addBtn(dbtns, kav.ui().button(ctx, S("מצא מסלול", "Find a route"), true, () -> new Thread(this::caseB).start()), 2);
+        addBtn(dbtns, kav.ui().button(ctx, S("נקה", "Clear"), false, () -> {
+            destLine = ""; from = null; results.clear(); status = "";
+            dirs = null; dirNames = null; chosenDir = -1;
+            refreshUI();
+        }), 1);
         body.addView(dbtns);
         if (dirNames != null && dirNames.length > 1) {
             LinearLayout chips = new LinearLayout(ctx);
@@ -246,7 +251,7 @@ public class ManualPlan implements KavExtension {
             Leg leg = new Leg(); leg.line = draftLine; leg.board = draftBoard; leg.alight = draftAlight;
             legs.add(leg); saveLegs();
             wizard = false; refreshUI(); refreshDepartures();
-        }), 1);
+        }), 2);
         addBtn(btns, kav.ui().button(ctx, S("ביטול", "Cancel"), false, () -> { wizard = false; refreshUI(); }), 1);
         body.addView(btns);
     }
