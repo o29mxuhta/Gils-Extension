@@ -3,12 +3,12 @@
   "name": "on-my-way",
   "displayName": "On my way",
   "displayNameHe": "אני בדרך",
-  "version": "1.0.1",
-  "release": 2,
+  "version": "1.1.0",
+  "release": 3,
   "minKav": 48,
   "api": 5,
-  "description": "A button on the trip page that opens WhatsApp with a ready \"on my way\" message: the line you're on and how many stops are left, from the trip you're following. WhatsApp opens with the text ready; you pick who gets it and send it there - the extension sends nothing itself. A WhatsApp number can be set so it opens that chat straight away, and the message text can be changed. Counting the stops left uses the phone's location. No internet use; nothing is collected or sent anywhere else.",
-  "descriptionHe": "כפתור במסך הנסיעה שפותח וואטסאפ עם הודעת ״אני בדרך״ מוכנה: הקו שאתה עליו וכמה תחנות נשארו, מתוך הנסיעה שאתה עוקב אחריה. וואטסאפ נפתח עם הטקסט מוכן; אתה בוחר למי לשלוח ושולח שם - התוסף לא שולח דבר בעצמו. אפשר לקבוע מספר וואטסאפ שהצ׳אט איתו ייפתח ישירות, ואת נוסח ההודעה אפשר לשנות. ספירת התחנות משתמשת במיקום הטלפון. בלי שימוש באינטרנט; שום דבר לא נאסף או נשלח לשום מקום אחר.",
+  "description": "A button on the trip page that asks \"home or work?\" and opens WhatsApp with a ready \"on my way\" message for the one you pick: the line you're on and how many stops are left, from the trip you're following. WhatsApp opens with the text ready; you pick who gets it and send it there - the extension sends nothing itself. A WhatsApp number can be set so it opens that chat straight away, and the two message texts can be changed. Counting the stops left uses the phone's location. No internet use; nothing is collected or sent anywhere else.",
+  "descriptionHe": "כפתור במסך הנסיעה ששואל ״הביתה או לעבודה?״ ופותח וואטסאפ עם הודעת ״אני בדרך״ מוכנה למה שבחרת: הקו שאתה עליו וכמה תחנות נשארו, מתוך הנסיעה שאתה עוקב אחריה. וואטסאפ נפתח עם הטקסט מוכן; אתה בוחר למי לשלוח ושולח שם - התוסף לא שולח דבר בעצמו. אפשר לקבוע מספר וואטסאפ שהצ׳אט איתו ייפתח ישירות, ואת נוסח שתי ההודעות אפשר לשנות. ספירת התחנות משתמשת במיקום הטלפון. בלי שימוש באינטרנט; שום דבר לא נאסף או נשלח לשום מקום אחר.",
   "icon": "icon.png",
   "native": {
     "dex": "classes.dex",
@@ -49,14 +49,24 @@
       "default": ""
     },
     {
-      "key": "text",
+      "key": "textHome",
       "type": "text",
       "label": {
-        "en": "Message ({line} is the line, {stops} the stops left)",
-        "he": "נוסח ההודעה ({line} הוא הקו, {stops} התחנות שנשארו)"
+        "en": "Message for \"on my way home\" ({line} is the line, {stops} the stops left)",
+        "he": "נוסח ״אני בדרך הביתה״ ({line} הוא הקו, {stops} התחנות שנשארו)"
       },
       "maxLength": 300,
-      "default": "אני בדרך (ויש פקקים, אני על קו {line} ו-{stops} תחנות מהעבודה)"
+      "default": "אני בדרך הביתה (ויש פקקים, אני על קו {line} ו-{stops} תחנות מהבית)"
+    },
+    {
+      "key": "textWork",
+      "type": "text",
+      "label": {
+        "en": "Message for \"on my way to work\" ({line} is the line, {stops} the stops left)",
+        "he": "נוסח ״אני בדרך לעבודה״ ({line} הוא הקו, {stops} התחנות שנשארו)"
+      },
+      "maxLength": 300,
+      "default": "אני בדרך לעבודה (ויש פקקים, אני על קו {line} ו-{stops} תחנות מהעבודה)"
     }
   ],
   "issues": "https://github.com/o29mxuhta/Gils-Extension/issues"
