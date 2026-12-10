@@ -18,7 +18,8 @@ import kav.kavapp.api.KavExtension;
 // on and how many stops are left, from the trip Kav is following. The rider picks who gets it in WhatsApp and sends
 // it there - the extension sends nothing itself. Counting the stops left uses the phone's last known location.
 public class OnMyWay implements KavExtension {
-    static final String DEFAULT_TEXT = "אני בדרך (ויש פקקים, אני על קו {line} ו-{stops} תחנות מהעבודה)";
+    static final String DEFAULT_WORK = "אני בדרך לעבודה (ויש פקקים, אני על קו {line} ו-{stops} תחנות מהעבודה)";
+    static final String DEFAULT_HOME = "אני בדרך הביתה (ויש פקקים, אני על קו {line} ו-{stops} תחנות מהבית)";
 
     private Kav kav;
     private volatile String lastTrip; // the trip under way, as onTrip last told it
@@ -34,7 +35,7 @@ public class OnMyWay implements KavExtension {
     private View button(Context ctx) {
         boolean he = "he".equals(kav.locale());
         View b = kav.ui().button(ctx,
-            he ? "שליחת ״אני בדרך״ בוואטסאפ" : "Send \"On my way\" in WhatsApp", false, this::send);
+            he ? "שליחת ״אני בדרך״ בוואטסאפ" : "Send \"On my way\" in WhatsApp", false, () -> choose(ctx));
         android.widget.LinearLayout wrap = new android.widget.LinearLayout(ctx);
         wrap.setOrientation(android.widget.LinearLayout.VERTICAL);
         wrap.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
@@ -42,8 +43,18 @@ public class OnMyWay implements KavExtension {
         return wrap;
     }
 
-    private void send() {
-        String text = message();
+    // The rider picks where the message says they are going, in a sheet over the trip page; the pick opens WhatsApp.
+    private void choose(Context ctx) {
+        boolean he = "he".equals(kav.locale());
+        android.widget.LinearLayout box = new android.widget.LinearLayout(ctx);
+        box.setOrientation(android.widget.LinearLayout.VERTICAL);
+        box.addView(kav.ui().button(ctx, he ? "אני בדרך הביתה" : "On my way home", true, () -> send(true)));
+        box.addView(kav.ui().button(ctx, he ? "אני בדרך לעבודה" : "On my way to work", false, () -> send(false)));
+        kav.ui().sheet(ctx, he ? "לאן אתה בדרך?" : "Where are you heading?", box);
+    }
+
+    private void send(boolean home) {
+        String text = message(home);
         Context ctx = kav.context();
         String to = digits(settings("to"));
         if (to.startsWith("0")) to = "972" + to.substring(1);
@@ -83,9 +94,11 @@ public class OnMyWay implements KavExtension {
 
     // The message: the rider's template with {line} and {stops} filled from the trip under way. What isn't known
     // (no trip followed, or no location for the stop count) leaves its clause out of the default wording.
-    private String message() {
-        String tpl = settings("text").trim();
-        if (tpl.isEmpty()) tpl = DEFAULT_TEXT;
+    private String message(boolean home) {
+        // The work message keeps the old single "text" setting when the rider had changed it.
+        String tpl = home ? settings("textHome").trim() : settings("textWork").trim();
+        if (tpl.isEmpty() && !home) tpl = settings("text").trim();
+        if (tpl.isEmpty()) tpl = home ? DEFAULT_HOME : DEFAULT_WORK;
         String line = "";
         int stops = -1;
         try {
@@ -120,7 +133,7 @@ public class OnMyWay implements KavExtension {
             msg = msg.replace("{line}", line);
         }
         if (stops < 0) {
-            msg = msg.replace(" ו-{stops} תחנות מהעבודה", "").replace("{stops}", "");
+            msg = msg.replace(" ו-{stops} תחנות מהעבודה", "").replace(" ו-{stops} תחנות מהבית", "").replace("{stops}", "");
         } else {
             msg = msg.replace("{stops}", String.valueOf(stops));
         }
