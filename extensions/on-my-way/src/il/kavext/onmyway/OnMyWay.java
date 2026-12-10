@@ -96,7 +96,7 @@ public class OnMyWay implements KavExtension {
     // (no trip followed, or no location for the stop count) leaves its clause out of the default wording.
     private String message(boolean home) {
         // The work message keeps the old single "text" setting when the rider had changed it.
-        String tpl = home ? settings("textHome").trim() : settings("textWork").trim();
+        String tpl = home ? settings("text-home").trim() : settings("text-work").trim();
         if (tpl.isEmpty() && !home) tpl = settings("text").trim();
         if (tpl.isEmpty()) tpl = home ? DEFAULT_HOME : DEFAULT_WORK;
         String line = "";
