@@ -46,11 +46,26 @@ public class OnMyWay implements KavExtension {
     // The rider picks where the message says they are going, in a sheet over the trip page; the pick opens WhatsApp.
     private void choose(Context ctx) {
         boolean he = "he".equals(kav.locale());
-        android.widget.LinearLayout box = new android.widget.LinearLayout(ctx);
-        box.setOrientation(android.widget.LinearLayout.VERTICAL);
-        box.addView(kav.ui().button(ctx, he ? "אני בדרך הביתה" : "On my way home", true, () -> send(true)));
-        box.addView(kav.ui().button(ctx, he ? "אני בדרך לעבודה" : "On my way to work", false, () -> send(false)));
-        kav.ui().sheet(ctx, he ? "לאן אתה בדרך?" : "Where are you heading?", box);
+        float density = ctx.getResources().getDisplayMetrics().density;
+        int gap = Math.round(kav.ui().dp("gap3") * density);
+        // Two buttons side by side, both primary so both take the rider's accent color. The row follows the
+        // language direction, so in Hebrew the first (home) sits on the right.
+        android.widget.LinearLayout row = new android.widget.LinearLayout(ctx);
+        row.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+        row.setLayoutDirection(he ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+        row.setPadding(0, gap * 2, 0, gap);
+        View homeB = kav.ui().button(ctx, he ? "אני בדרך הביתה" : "On my way home", true, () -> send(true));
+        View workB = kav.ui().button(ctx, he ? "אני בדרך לעבודה" : "On my way to work", true, () -> send(false));
+        android.widget.LinearLayout.LayoutParams lp1 =
+            new android.widget.LinearLayout.LayoutParams(0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        lp1.setMarginEnd(gap / 2);
+        android.widget.LinearLayout.LayoutParams lp2 =
+            new android.widget.LinearLayout.LayoutParams(0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        lp2.setMarginStart(gap / 2);
+        row.addView(homeB, lp1);
+        row.addView(workB, lp2);
+        // A right-to-left mark first makes the Hebrew title read right to left, so the question mark ends it.
+        kav.ui().sheet(ctx, he ? "\u200F\u05dc\u05d0\u05df \u05d0\u05ea\u05d4 \u05d1\u05d3\u05e8\u05da?" : "Where are you heading?", row);
     }
 
     private void send(boolean home) {
