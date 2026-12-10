@@ -49,7 +49,7 @@
       "default": ""
     },
     {
-      "key": "textHome",
+      "key": "text-home",
       "type": "text",
       "label": {
         "en": "Message for \"on my way home\" ({line} is the line, {stops} the stops left)",
@@ -59,7 +59,7 @@
       "default": "אני בדרך הביתה (ויש פקקים, אני על קו {line} ו-{stops} תחנות מהבית)"
     },
     {
-      "key": "textWork",
+      "key": "text-work",
       "type": "text",
       "label": {
         "en": "Message for \"on my way to work\" ({line} is the line, {stops} the stops left)",
