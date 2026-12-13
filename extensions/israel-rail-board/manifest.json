@@ -3,12 +3,12 @@
  "name": "israel-rail-board",
  "displayName": "Israel Railways boards",
  "displayNameHe": "לוחות רכבת ישראל",
- "version": "1.1.1",
- "release": 3,
+ "version": "1.2.0",
+ "release": 4,
  "minKav": 48,
  "api": 5,
- "description": "Israel Railways' own station boards in a tab of their own: each train's platform and delay in minutes as the railway reports them. Show the tab with \"Show as a tab\" on this extension's page in Settings, Extensions; it is hidden when that is off. It adds no stops to Kav's Stops tab or search. Opening a station asks rail-api.rail.co.il, with the public key its website sends, and your phone's address as any request does, not Kav's server. Israel Railways gives a train's place only as the last and next station, so there is no map position.",
- "descriptionHe": "לוחות תחנה של רכבת ישראל בלשונית משלהם: הרציף והאיחור בדקות של כל רכבת כפי שרכבת ישראל מדווחת. מציגים את הלשונית דרך \"הצגת כלשונית\" בדף התוסף בהגדרות, הרחבות, והיא מוסתרת כשהמתג כבוי. התוסף לא מוסיף תחנות ללשונית תחנות או לחיפוש של Kav. פתיחת תחנה פונה אל rail-api.rail.co.il עם המפתח הציבורי שהאתר שלה שולח, וכתובת הטלפון כמו בכל בקשה, לא אל השרת של Kav. רכבת ישראל נותנת את מיקום הרכבת רק כתחנה אחרונה וכתחנה הבאה, ולכן אין מיקום על המפה.",
+ "description": "Israel Railways' own station boards in a tab of their own: each train's platform and delay in minutes as the railway reports them. Show the tab with \"Show as a tab\" on this extension's page in Settings, Extensions; it is hidden when that is off. On Home it can show a card with the next three trains of one station you pick in this extension's settings; nothing is asked of Israel Railways for that card until you pick a station. It adds no stops to Kav's Stops tab or search. Opening a station asks rail-api.rail.co.il, with the public key its website sends, and your phone's address as any request does, not Kav's server. Israel Railways gives a train's place only as the last and next station, so there is no map position.",
+ "descriptionHe": "לוחות תחנה של רכבת ישראל בלשונית משלהם: הרציף והאיחור בדקות של כל רכבת כפי שרכבת ישראל מדווחת. מציגים את הלשונית דרך \"הצגת כלשונית\" בדף התוסף בהגדרות, הרחבות, והיא מוסתרת כשהמתג כבוי. במסך הבית אפשר להציג כרטיס עם שלוש הרכבות הבאות בתחנה אחת שבחרת בהגדרות התוסף; עד שבוחרים תחנה לא נשלחת בקשה לרכבת ישראל בשביל הכרטיס. התוסף לא מוסיף תחנות ללשונית תחנות או לחיפוש של Kav. פתיחת תחנה פונה אל rail-api.rail.co.il עם המפתח הציבורי שהאתר שלה שולח, וכתובת הטלפון כמו בכל בקשה, לא אל השרת של Kav. רכבת ישראל נותנת את מיקום הרכבת רק כתחנה אחרונה וכתחנה הבאה, ולכן אין מיקום על המפה.",
  "native": {
   "dex": "classes.dex",
   "entry": "il.kavext.israelrail.IsraelRail"
@@ -20,12 +20,20 @@
   {
    "id": "screens",
    "capability": "page.provide"
+  },
+  {
+   "id": "card",
+   "capability": "slot.home"
   }
  ],
  "reasons": {
   "page.provide": {
    "en": "Adds a Rail tab with Israel Railways' platforms and delays; asks rail-api.rail.co.il when you open a station",
    "he": "מוסיף לשונית רכבת עם רציפים ואיחורים; פונה אל rail-api.rail.co.il כשפותחים תחנה"
+  },
+  "slot.home": {
+   "en": "Shows the next trains of the station you pick on Home; asks rail-api.rail.co.il only once you have picked one",
+   "he": "מציג במסך הבית את הרכבות הבאות בתחנה שבחרת; פונה אל rail-api.rail.co.il רק אחרי שבחרת תחנה"
   }
  },
  "pages": [
@@ -39,5 +47,8 @@
   }
  ],
  "icon": "icon.png",
- "issues": "https://github.com/o29mxuhta/Gils-Extension/issues"
+ "issues": "https://github.com/o29mxuhta/Gils-Extension/issues",
+ "adds": [
+  "settings"
+ ]
 }

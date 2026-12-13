@@ -20,6 +20,7 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.FutureTask;
 
 import android.content.Context;
 import android.os.Handler;
@@ -66,6 +67,10 @@ public class IsraelRail implements KavExtension {
         // "Show as a tab" on for it. It lists the railway's stations and opens one's board. Since 1.1.0 the extension
         // no longer adds stops to Kav's Stops tab or search (no board.provide), so Kav's own stations stand alone there.
         kav.screen("board", (ctx, args) -> new BoardScreen(kav, ctx).root());
+        // A Home card for one station the rider picked themselves (settings view below). With none picked it shows a hint and
+        // asks the railway for nothing.
+        kav.card("home", (ctx, about) -> new HomeCard(kav, ctx).root());
+        kav.settingsScreen((ctx, args) -> new StationPicker(kav, ctx).root());
         kav.log("Israel Railways boards ready");
     }
 
@@ -81,12 +86,39 @@ public class IsraelRail implements KavExtension {
         return new JSONObject().put("stops", out).put("lines", lines).toString();
     }
 
-    static JSONObject ask(int from, int to) throws Exception {
+    // A request for a pair already on its way is joined, not repeated: a Home card or tab opened again while the first
+    // answer is still coming adds no second request.
+    static final Map<String, FutureTask<JSONObject>> inflight = new HashMap<>();
+
+    static JSONObject ask(final int from, final int to) throws Exception {
         String key = from + ">" + to;
         synchronized (held) {
             Object[] h = held.get(key);
             if (h != null && System.currentTimeMillis() - (Long) h[0] < KEEP_MS) return (JSONObject) h[1];
         }
+        FutureTask<JSONObject> task; boolean mine = false;
+        synchronized (inflight) {
+            task = inflight.get(key);
+            if (task == null) {
+                task = new FutureTask<JSONObject>(new Callable<JSONObject>() {
+                    @Override public JSONObject call() throws Exception { return fetch(from, to); }
+                });
+                inflight.put(key, task);
+                mine = true;
+            }
+        }
+        if (mine) {
+            try { task.run(); } finally { synchronized (inflight) { inflight.remove(key); } }
+        }
+        try { return task.get(); }
+        catch (java.util.concurrent.ExecutionException e) {
+            Throwable c = e.getCause();
+            throw c instanceof Exception ? (Exception) c : e;
+        }
+    }
+
+    static JSONObject fetch(int from, int to) throws Exception {
+        String key = from + ">" + to;
         LocalDateTime now = LocalDateTime.now(ISRAEL);
         JSONObject body = new JSONObject().put("fromStation", String.valueOf(from)).put("toStation", String.valueOf(to))
             .put("date", now.format(DateTimeFormatter.ISO_LOCAL_DATE)).put("hour", now.format(DateTimeFormatter.ofPattern("HH:mm")))
@@ -237,6 +269,131 @@ public class IsraelRail implements KavExtension {
                 });
             }, "israelrail-board").start();
             return sv;
+        }
+    }
+
+    static final String PREFS = "israelrail";
+    static final String KEY_ID = "homeStation", KEY_NAME = "homeStationName";
+    // The Home card's last answer, kept so passive Home views within KEEP_HOME_MS make no request at all.
+    static final long KEEP_HOME_MS = 180_000L;
+    static final Map<Integer, Object[]> homeHeld = new HashMap<>();   // station -> {when ms, String[][] rows}
+
+    static android.content.SharedPreferences prefs(Context c) { return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE); }
+
+    // One row of the card: {title, subtitle}, from a departures() answer.
+    static List<String[]> rowsOf(String out, int limit) throws Exception {
+        List<String[]> rows = new ArrayList<>();
+        JSONArray a = "null".equals(out) ? new JSONArray() : new JSONArray(out);
+        DateTimeFormatter f = DateTimeFormatter.ofPattern("HH:mm");
+        for (int i = 0; i < a.length() && rows.size() < limit; i++) {
+            JSONObject r = a.getJSONObject(i);
+            long t = r.optLong("estimated", r.getLong("time"));
+            long late = r.has("estimated") ? (r.getLong("estimated") - r.getLong("time")) / 60 : 0;
+            String title = java.time.Instant.ofEpochSecond(t).atZone(ISRAEL).format(f)
+                + (late != 0 ? "  (" + (late > 0 ? "+" : "") + late + " \u05d3\u05e7\u05f3)" : "");
+            String sub = (r.has("platform") ? "\u05e8\u05e6\u05d9\u05e3 " + r.getString("platform") : "")
+                + (r.has("headsign") ? (r.has("platform") ? " \u00b7 " : "") + "\u05dc\u05db\u05d9\u05d5\u05d5\u05df " + r.getString("headsign") : "");
+            rows.add(new String[] {title, sub});
+        }
+        return rows;
+    }
+
+    // The Home card. Made on the main thread and returned at once; the railway is asked on a worker thread and the rows are
+    // added back on the main thread (KavUi only there). Nothing is asked until the rider has picked a station, and a
+    // fresh enough answer is reused.
+    static final class HomeCard {
+        final Kav kav; final Context ctx; final KavUi ui; final Handler main = new Handler(Looper.getMainLooper());
+        final LinearLayout col; final View root;
+
+        HomeCard(Kav kav, Context ctx) {
+            this.kav = kav; this.ctx = ctx; this.ui = kav.ui();
+            col = new LinearLayout(ctx); col.setOrientation(LinearLayout.VERTICAL);
+            android.content.SharedPreferences p = prefs(ctx);
+            final int id = p.getInt(KEY_ID, 0); final String name = p.getString(KEY_NAME, "");
+            if (id == 0) {
+                col.addView(ui.row(ctx, "train", "\u05e8\u05db\u05d1\u05ea \u05d9\u05e9\u05e8\u05d0\u05dc",
+                    "\u05d1\u05d7\u05e8 \u05ea\u05d7\u05e0\u05d4 \u05d1\u05d4\u05d2\u05d3\u05e8\u05d5\u05ea \u05d4\u05ea\u05d5\u05e1\u05e3", null));
+                root = ui.card(ctx, col);
+                return;
+            }
+            col.addView(ui.header(ctx, name));
+            List<String[]> cached = null;
+            synchronized (homeHeld) {
+                Object[] h = homeHeld.get(id);
+                if (h != null && System.currentTimeMillis() - (Long) h[0] < KEEP_HOME_MS) cached = (List<String[]>) h[1];
+            }
+            if (cached != null) show(cached, null);
+            else {
+                col.addView(ui.row(ctx, "clock", "\u05d8\u05d5\u05e2\u05df\u2026", null, null));
+                new Thread(() -> {
+                    List<String[]> rows = null; String err = null;
+                    try {
+                        rows = rowsOf(departures(new JSONObject().put("stop", String.valueOf(id)).put("limit", 3), kav), 3);
+                        synchronized (homeHeld) { homeHeld.put(id, new Object[] {System.currentTimeMillis(), rows}); }
+                    } catch (Exception e) { err = String.valueOf(e); kav.log("home card " + id + ": " + e); }
+                    final List<String[]> r = rows; final String error = err;
+                    main.post(() -> { col.removeViewAt(1); show(r, error); });
+                }, "israelrail-home").start();
+            }
+            root = ui.card(ctx, col);
+        }
+
+        // Main thread only.
+        void show(List<String[]> rows, String error) {
+            if (error != null) { col.addView(ui.row(ctx, "warning", "\u05e8\u05db\u05d1\u05ea \u05d9\u05e9\u05e8\u05d0\u05dc \u05dc\u05d0 \u05e2\u05e0\u05ea\u05d4", "\u05e0\u05e1\u05d4 \u05e9\u05d5\u05d1 \u05de\u05d0\u05d5\u05d7\u05e8 \u05d9\u05d5\u05ea\u05e8", null)); return; }
+            if (rows.isEmpty()) { col.addView(ui.row(ctx, "info", "\u05d0\u05d9\u05df \u05d9\u05e6\u05d9\u05d0\u05d5\u05ea \u05e7\u05e8\u05d5\u05d1\u05d5\u05ea", null, null)); return; }
+            for (String[] r : rows) col.addView(ui.row(ctx, "train", r[0], r[1].isEmpty() ? null : r[1], null));
+        }
+
+        View root() { return root; }
+    }
+
+    // The settings view: the rider picks the Home card's station from the railway's own list, by its id. Nothing is guessed
+    // from a place or a nearby stop.
+    static final class StationPicker {
+        final Kav kav; final Context ctx; final KavUi ui; final LinearLayout list; final LinearLayout status; final View root;
+        String filter = "";
+
+        StationPicker(Kav kav, Context ctx) {
+            this.kav = kav; this.ctx = ctx; this.ui = kav.ui();
+            LinearLayout top = new LinearLayout(ctx); top.setOrientation(LinearLayout.VERTICAL);
+            status = new LinearLayout(ctx); status.setOrientation(LinearLayout.VERTICAL);
+            list = new LinearLayout(ctx); list.setOrientation(LinearLayout.VERTICAL);
+            top.addView(ui.header(ctx, "\u05ea\u05d7\u05e0\u05d4 \u05dc\u05db\u05e8\u05d8\u05d9\u05e1 \u05d1\u05de\u05e1\u05da \u05d4\u05d1\u05d9\u05ea"));
+            top.addView(status);
+            top.addView(ui.textField(ctx, "", "\u05d7\u05d9\u05e4\u05d5\u05e9 \u05ea\u05d7\u05e0\u05d4", v -> { filter = v == null ? "" : v.trim(); fill(); }));
+            top.addView(list);
+            root = top;
+            refreshStatus(); fill();
+        }
+
+        View root() { return root; }
+
+        void refreshStatus() {
+            status.removeAllViews();
+            android.content.SharedPreferences p = prefs(ctx);
+            if (p.getInt(KEY_ID, 0) == 0) status.addView(ui.row(ctx, "info", "\u05dc\u05d0 \u05e0\u05d1\u05d7\u05e8\u05d4 \u05ea\u05d7\u05e0\u05d4", null, null));
+            else {
+                status.addView(ui.row(ctx, "check", "\u05e0\u05d1\u05d7\u05e8\u05d4: " + p.getString(KEY_NAME, ""), null, null));
+                status.addView(ui.row(ctx, "delete", "\u05e0\u05d9\u05e7\u05d5\u05d9 \u05d4\u05d1\u05d7\u05d9\u05e8\u05d4", null, () -> {
+                    prefs(ctx).edit().remove(KEY_ID).remove(KEY_NAME).apply(); refreshStatus();
+                }));
+            }
+        }
+
+        void fill() {
+            list.removeAllViews();
+            try {
+                JSONArray all = new JSONArray(STATIONS);
+                for (int i = 0; i < all.length(); i++) {
+                    JSONArray s = all.getJSONArray(i);
+                    final String name = s.getString(1); final int id = s.getInt(0);
+                    if (!filter.isEmpty() && !name.contains(filter)) continue;
+                    list.addView(ui.row(ctx, "train", name, null, () -> {
+                        prefs(ctx).edit().putInt(KEY_ID, id).putString(KEY_NAME, name).apply(); refreshStatus();
+                    }));
+                }
+            } catch (Exception e) { kav.log("picker: " + e); }
         }
     }
 }
