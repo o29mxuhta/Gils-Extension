@@ -378,7 +378,7 @@ public class Media implements KavExtension {
         if (player == null) return null;
         try {
             MediaController mc = player.controller;
-            // A player can report an active state with no metadata at all: show the app's name and keep the controls.
+            // A player can report an active state with no metadata at all: show the app's name.
             MediaMetadata md = mc.getMetadata();
             String pkg = mc.getPackageName();
             String label = labelFor(pkg);
@@ -462,55 +462,66 @@ public class Media implements KavExtension {
             Math.max(1, Math.round(h * (float) size / max)), true);
     }
 
-    private static boolean hebrew(String t) {
-        for (int i = 0; i < t.length(); i++) {
-            char ch = t.charAt(i);
-            if (ch >= 0x0590 && ch <= 0x05FF) return true;
+    // Match the title's first strong character; use the artist, then Kav's locale for neutral text.
+    static boolean bannerRtl(String title, String artist, boolean localeHe) {
+        int dir = strongDirection(title);
+        if (dir == 0) dir = strongDirection(artist);
+        return dir == 0 ? localeHe : dir > 0;
+    }
+
+    private static int strongDirection(String text) {
+        for (int i = 0; i < text.length();) {
+            int cp = text.codePointAt(i);
+            i += Character.charCount(cp);
+            switch (Character.getDirectionality(cp)) {
+                case Character.DIRECTIONALITY_LEFT_TO_RIGHT: return -1;
+                case Character.DIRECTIONALITY_RIGHT_TO_LEFT:
+                case Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC: return 1;
+                default: break;
+            }
         }
-        return false;
+        return 0;
     }
 
     private View view(Context c, NowPlaying n) {
         float d = c.getResources().getDisplayMetrics().density;
-        boolean rtl = hebrew(n.title) || hebrew(n.sub);
-        int dir = rtl ? View.TEXT_DIRECTION_RTL : View.TEXT_DIRECTION_LTR;
-        int side = (int) (48 * d);
-        int gap = (int) (8 * d);
-        // The art sits at the start edge, the button at the end edge (a Hebrew banner is the mirror), and the song's text
-        // is centered on the whole box, with room kept clear of both so nothing overlaps.
+        boolean rtl = bannerRtl(n.title, n.sub, localeHe);
+        int side = dp(c, 48);
+        int gap = dp(c, 10);
+        // The art sits at the start edge (a Hebrew banner is the mirror), and the song's text snaps to the same
+        // side: right for Hebrew, left for English. No controls: the card is display-only.
         FrameLayout box = new FrameLayout(c);
         box.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
         box.setMinimumHeight(side + 2 * gap);
         // Kav's card wraps its view, and a card in a right-to-left screen puts a narrow view at the right: take the whole
-        // width, so the art and the button sit at the box's own edges.
+        // width, so the art sits at the box's own edge.
         box.setLayoutParams(new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         box.setMinimumWidth(c.getResources().getDisplayMetrics().widthPixels - (int) (80 * d));
 
         LinearLayout col = new LinearLayout(c);
         col.setOrientation(LinearLayout.VERTICAL);
-        col.setGravity(android.view.Gravity.CENTER);
+        col.setGravity(rtl ? android.view.Gravity.RIGHT : android.view.Gravity.LEFT);
         TextView title = new TextView(c);
         title.setText(n.title);
         title.setTextSize(16);
         title.setSingleLine(true);
         title.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        title.setGravity(android.view.Gravity.CENTER);
+        title.setGravity(rtl ? android.view.Gravity.RIGHT : android.view.Gravity.LEFT);
         title.setTextColor(0xFFFFFFFF);
-        title.setTextDirection(dir);
+        title.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
         TextView sub = new TextView(c);
         sub.setText(n.sub);
         sub.setTextSize(13);
         sub.setSingleLine(true);
         sub.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        sub.setGravity(android.view.Gravity.CENTER);
+        sub.setGravity(rtl ? android.view.Gravity.RIGHT : android.view.Gravity.LEFT);
         sub.setTextColor(0xFFB0B0B8);
-        sub.setTextDirection(dir);
+        sub.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
         col.addView(title, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         col.addView(sub, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         FrameLayout.LayoutParams cp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-            android.view.Gravity.CENTER);
+            android.view.Gravity.START | android.view.Gravity.CENTER_VERTICAL);
         cp.setMarginStart(side + gap);
-        cp.setMarginEnd(side + gap);
         box.addView(col, cp);
 
         if (n.art != null) {
@@ -523,48 +534,11 @@ public class Media implements KavExtension {
             });
             img.setClipToOutline(true);
             box.addView(img, new FrameLayout.LayoutParams(side, side, android.view.Gravity.START | android.view.Gravity.CENTER_VERTICAL));
+        } else {
+            box.addView(musicNote(c), new FrameLayout.LayoutParams(side, side,
+                android.view.Gravity.START | android.view.Gravity.CENTER_VERTICAL));
         }
 
-        final boolean playing = n.playing;
-        // The button shows what a tap does: pause bars while playing, play triangle while paused. Drawn at a fixed size
-        // (about 29dp wide and 31dp high, two bars of 13dp with a 3dp gap) so it matches Gil's chosen pause icon.
-        final float dd = d;
-        View mark = new View(c) {
-            @Override protected void onDraw(android.graphics.Canvas cv) {
-                android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-                p.setColor(0xFFFFFFFF);
-                float w = 29 * dd, h = 31 * dd;
-                float x0 = (getWidth() - w) / 2f, y0 = (getHeight() - h) / 2f;
-                if (playing) {
-                    cv.drawRect(x0, y0, x0 + 13 * dd, y0 + h, p);
-                    cv.drawRect(x0 + 16 * dd, y0, x0 + w, y0 + h, p);
-                } else {
-                    android.graphics.Path t = new android.graphics.Path();
-                    t.moveTo(x0 + 2 * dd, y0);
-                    t.lineTo(x0 + w, y0 + h / 2f);
-                    t.lineTo(x0 + 2 * dd, y0 + h);
-                    t.close();
-                    cv.drawPath(t, p);
-                }
-            }
-        };
-        mark.setClickable(true);
-        mark.setOnClickListener(v -> {
-            final NowPlaying atTap = latest;
-            if (!n.sameBanner(atTap)) return;
-            worker.execute(() -> {
-                try {
-                    final NowPlaying current = latest;
-                    if (!accessGranted || !atTap.sameBanner(current)
-                        || !atTap.controller.getSessionToken().equals(current.controller.getSessionToken())) return;
-                    if (playing) current.controller.getTransportControls().pause();
-                    else current.controller.getTransportControls().play();
-                } catch (RuntimeException e) {
-                    // The player went away; the next poll shows nothing or the new state.
-                }
-            });
-        });
-        box.addView(mark, new FrameLayout.LayoutParams(side, side, android.view.Gravity.END | android.view.Gravity.CENTER_VERTICAL));
         return box;
     }
 
@@ -595,19 +569,63 @@ public class Media implements KavExtension {
         return Math.round(size * c.getResources().getDisplayMetrics().density);
     }
 
+    // Local black-and-white fallback when no cover bitmap is available. It is decorative, not a control.
+    private static View musicNote(final Context c) {
+        final float d = c.getResources().getDisplayMetrics().density;
+        View note = new View(c) {
+            private final android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            private final android.graphics.Path flag = new android.graphics.Path();
+
+            @Override protected void onDraw(android.graphics.Canvas cv) {
+                p.setColor(0xFFFFFFFF);
+                float s = getHeight() / 48f;
+                float headW = 12 * s, headH = 9 * s, headCx = 19 * s, headCy = 35 * s;
+                float stemL = headCx + headW / 2 - 2 * s, stemT = 9 * s;
+                cv.drawOval(headCx - headW / 2, headCy - headH / 2, headCx + headW / 2, headCy + headH / 2, p);
+                cv.drawRect(stemL, stemT, stemL + 2.6f * s, headCy, p);
+                flag.rewind();
+                flag.moveTo(stemL + 2.6f * s, stemT);
+                flag.cubicTo(stemL + 12 * s, stemT + 3 * s, stemL + 12 * s, stemT + 10 * s, stemL + 7 * s, stemT + 17 * s);
+                flag.cubicTo(stemL + 10 * s, stemT + 10 * s, stemL + 9 * s, stemT + 5 * s, stemL + 2.6f * s, stemT + 5 * s);
+                flag.close();
+                cv.drawPath(flag, p);
+            }
+        };
+        android.graphics.drawable.GradientDrawable tile = new android.graphics.drawable.GradientDrawable();
+        tile.setColor(0xFF191919);
+        tile.setCornerRadius(10 * d);
+        tile.setStroke(Math.max(1, Math.round(d)), 0xFF343434);
+        note.setBackground(tile);
+        note.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        return note;
+    }
+
     private View spotifyView(Context c, NowPlaying n) {
         int ink = 0xFFF1F1F1, subtle = 0xFFC5C5CE;
+        int side = dp(c, 48), gap = dp(c, 10);
+        boolean rtl = bannerRtl(n.title, n.sub, localeHe);
+        FrameLayout box = new FrameLayout(c);
+        darkCard(c, box);
+        box.setPadding(dp(c, 12), dp(c, 9), dp(c, 12), dp(c, 9));
+        box.setLayoutParams(new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT));
+        box.setMinimumWidth(Math.max(1, c.getResources().getDisplayMetrics().widthPixels - dp(c, 80)));
+        box.setMinimumHeight(side + dp(c, 18));
+        // The text snaps to the side matching the song's language: right for Hebrew, left for English.
+        // The note sits at the same edge, as artwork does when the player itself supplies it.
+        box.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+        box.addView(musicNote(c), new FrameLayout.LayoutParams(side, side,
+            android.view.Gravity.START | android.view.Gravity.CENTER_VERTICAL));
         LinearLayout col = new LinearLayout(c);
         col.setOrientation(LinearLayout.VERTICAL);
-        darkCard(c, col);
-        col.setPadding(dp(c, 12), dp(c, 9), dp(c, 12), dp(c, 9));
-        col.setLayoutParams(new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT));
-        col.setMinimumWidth(Math.max(1, c.getResources().getDisplayMetrics().widthPixels - dp(c, 80)));
-        addLine(c, col, n.title, 16, ink, 0, true, true);
-        if (!n.sub.isEmpty()) addLine(c, col, n.sub, 13, subtle, 1, true, true);
-        addLine(c, col, n.status, 12, subtle, 2, true, true);
-        return col;
+        FrameLayout.LayoutParams cp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT, android.view.Gravity.START | android.view.Gravity.CENTER_VERTICAL);
+        cp.setMarginStart(side + gap);
+        box.addView(col, cp);
+        addLine(c, col, n.title, 16, ink, 0, false, true);
+        if (!n.sub.isEmpty()) addLine(c, col, n.sub, 13, subtle, 1, false, true);
+        addLine(c, col, n.status, 12, subtle, 2, false, true);
+        return box;
     }
 
     private static void darkCard(Context c, View view) {
@@ -639,8 +657,8 @@ public class Media implements KavExtension {
         col.addView(rule, divider);
         addLine(c, col, he ? "המתג משתף את פרטי הניגון עם אפליקציות במכשיר."
             : "The switch shares playback details with apps on this device.", 14, subtle, 13, false, false);
-        addLine(c, col, he ? "בניווט יופיעו השיר, האמן ומצב הניגון בלבד."
-            : "Navigation shows the song, artist and playback state, without cover art or controls.", 14, subtle, 4, false, false);
+        addLine(c, col, he ? "בניווט יופיעו השיר, האמן ומצב הניגון. במקום עטיפה יופיע תו מוזיקה."
+            : "Navigation shows the song, artist and playback state, with a music note instead of cover art.", 14, subtle, 4, false, false);
         addLine(c, col, he ? "לא מופיע? החלף שיר ב־Spotify וחזור לניווט."
             : "No card? Change songs in Spotify and return to navigation.", 14, subtle, 10, false, false);
         return col;
