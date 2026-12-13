@@ -212,7 +212,7 @@ public class IsraelRail implements KavExtension {
             col.addView(ui.header(ctx, name));
             col.addView(ui.row(ctx, "clock", "\u05d8\u05d5\u05e2\u05df\u2026", null, null));
             new Thread(() -> {
-                final List<View> rows = new ArrayList<>(); String err = null;
+                final List<String[]> rows = new ArrayList<>(); String err = null;
                 try {
                     String out = departures(new JSONObject().put("stop", String.valueOf(id)).put("limit", 12), kav);
                     JSONArray a = "null".equals(out) ? new JSONArray() : new JSONArray(out);
@@ -225,15 +225,15 @@ public class IsraelRail implements KavExtension {
                             + (late != 0 ? "  (" + (late > 0 ? "+" : "") + late + " \u05d3\u05e7\u05f3)" : "");
                         String sub = (r.has("platform") ? "\u05e8\u05e6\u05d9\u05e3 " + r.getString("platform") : "")
                             + (r.has("headsign") ? (r.has("platform") ? " \u00b7 " : "") + "\u05dc\u05db\u05d9\u05d5\u05d5\u05df " + r.getString("headsign") : "");
-                        rows.add(ui.row(ctx, "train", title, sub, null));
+                        rows.add(new String[] {"train", title, sub});
                     }
-                    if (rows.isEmpty()) rows.add(ui.row(ctx, "info", "\u05d0\u05d9\u05df \u05d9\u05e6\u05d9\u05d0\u05d5\u05ea \u05e7\u05e8\u05d5\u05d1\u05d5\u05ea", null, null));
+                    if (rows.isEmpty()) rows.add(new String[] {"info", "\u05d0\u05d9\u05df \u05d9\u05e6\u05d9\u05d0\u05d5\u05ea \u05e7\u05e8\u05d5\u05d1\u05d5\u05ea", null});
                 } catch (Exception e) { err = String.valueOf(e); kav.log("board " + id + ": " + e); }
                 final String error = err;
                 main.post(() -> {
                     col.removeViewAt(2);
                     if (error != null) col.addView(ui.row(ctx, "warning", "\u05e8\u05db\u05d1\u05ea \u05d9\u05e9\u05e8\u05d0\u05dc \u05dc\u05d0 \u05e2\u05e0\u05ea\u05d4", "\u05e0\u05e1\u05d4 \u05e9\u05d5\u05d1 \u05de\u05d0\u05d5\u05d7\u05e8 \u05d9\u05d5\u05ea\u05e8", null));
-                    else for (View v : rows) col.addView(v);
+                    else for (String[] r : rows) col.addView(ui.row(ctx, r[0], r[1], r[2], null));  // KavUi only on the main thread
                 });
             }, "israelrail-board").start();
             return sv;

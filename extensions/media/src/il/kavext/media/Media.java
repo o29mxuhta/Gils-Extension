@@ -72,17 +72,10 @@ public class Media implements KavExtension {
         final String title, sub, track;
         final boolean playing;
         final Bitmap art;
-        final String status;
         final MediaController controller;
 
         NowPlaying(String title, String sub, String track, boolean playing, Bitmap art,
                 MediaController controller) {
-            this(title, sub, track, playing, art, controller, "");
-        }
-
-        NowPlaying(String title, String sub, String track, boolean playing, Bitmap art,
-                MediaController controller, String status) {
-            this.status = status;
             this.title = title;
             this.sub = sub;
             this.track = track;
@@ -93,7 +86,7 @@ public class Media implements KavExtension {
 
         boolean sameBanner(NowPlaying other) {
             return other != null && title.equals(other.title) && sub.equals(other.sub)
-                && playing == other.playing && art == other.art && status.equals(other.status)
+                && playing == other.playing && art == other.art
                 && (controller == null) == (other.controller == null);
         }
     }
@@ -258,10 +251,7 @@ public class Media implements KavExtension {
     private NowPlaying spotifyBanner() {
         SpotifyBroadcastState.Snapshot now = spotify.snapshot(SystemClock.elapsedRealtime());
         if (now == null) return null;
-        String status = "Spotify";
-        if (now.playback == SpotifyBroadcastState.Playback.PLAYING) status += localeHe ? " · מתנגן" : " · Playing";
-        if (now.playback == SpotifyBroadcastState.Playback.PAUSED) status += localeHe ? " · מושהה" : " · Paused";
-        return new NowPlaying(now.title, now.artist, "", false, null, null, status);
+        return new NowPlaying(now.title, now.artist, "", false, null, null);
     }
 
     @Override public void start(final Kav kav) {
@@ -394,12 +384,13 @@ public class Media implements KavExtension {
                 artist = Objects.toString(md.getString(MediaMetadata.METADATA_KEY_ARTIST), "");
                 id = Objects.toString(md.getString(MediaMetadata.METADATA_KEY_MEDIA_ID), "");
             }
+            // Only the song and its artist show. The player's name is the fallback for a session with no title.
             String sub;
             if (title == null || title.isEmpty()) {
                 title = label;
                 sub = artist;
             } else {
-                sub = artist.isEmpty() ? label : artist + " · " + label;
+                sub = artist;
             }
             String track = pkg + "\n" + id + "\n" + title + "\n" + artist;
             final boolean sameTrack = previous != null && track.equals(previous.track);
@@ -488,8 +479,8 @@ public class Media implements KavExtension {
         boolean rtl = bannerRtl(n.title, n.sub, localeHe);
         int side = dp(c, 48);
         int gap = dp(c, 10);
-        // The art sits at the start edge (a Hebrew banner is the mirror), and the song's text snaps to the same
-        // side: right for Hebrew, left for English. No controls: the card is display-only.
+        // The art sits at the start edge (a Hebrew banner is the mirror), and the song's text is centred in the
+        // rest. No controls: the card is display-only.
         FrameLayout box = new FrameLayout(c);
         box.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
         box.setMinimumHeight(side + 2 * gap);
@@ -505,8 +496,11 @@ public class Media implements KavExtension {
         title.setText(n.title);
         title.setTextSize(16);
         title.setSingleLine(true);
-        title.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        title.setGravity(rtl ? android.view.Gravity.RIGHT : android.view.Gravity.LEFT);
+        // A title too long for the card scrolls sideways (marquee); one that fits stays put.
+        title.setEllipsize(android.text.TextUtils.TruncateAt.MARQUEE);
+        title.setMarqueeRepeatLimit(-1);
+        title.setSelected(true);
+        title.setGravity(android.view.Gravity.CENTER);
         title.setTextColor(0xFFFFFFFF);
         title.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
         TextView sub = new TextView(c);
@@ -514,7 +508,7 @@ public class Media implements KavExtension {
         sub.setTextSize(13);
         sub.setSingleLine(true);
         sub.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        sub.setGravity(rtl ? android.view.Gravity.RIGHT : android.view.Gravity.LEFT);
+        sub.setGravity(android.view.Gravity.CENTER);
         sub.setTextColor(0xFFB0B0B8);
         sub.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
         col.addView(title, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -611,8 +605,8 @@ public class Media implements KavExtension {
             ViewGroup.LayoutParams.WRAP_CONTENT));
         box.setMinimumWidth(Math.max(1, c.getResources().getDisplayMetrics().widthPixels - dp(c, 80)));
         box.setMinimumHeight(side + dp(c, 18));
-        // The text snaps to the side matching the song's language: right for Hebrew, left for English.
-        // The note sits at the same edge, as artwork does when the player itself supplies it.
+        // Title and artist are centred. The note sits at the edge matching the song's language, as artwork does
+        // when the player itself supplies it.
         box.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
         box.addView(musicNote(c), new FrameLayout.LayoutParams(side, side,
             android.view.Gravity.START | android.view.Gravity.CENTER_VERTICAL));
@@ -622,9 +616,14 @@ public class Media implements KavExtension {
             ViewGroup.LayoutParams.WRAP_CONTENT, android.view.Gravity.START | android.view.Gravity.CENTER_VERTICAL);
         cp.setMarginStart(side + gap);
         box.addView(col, cp);
-        addLine(c, col, n.title, 16, ink, 0, false, true);
-        if (!n.sub.isEmpty()) addLine(c, col, n.sub, 13, subtle, 1, false, true);
-        addLine(c, col, n.status, 12, subtle, 2, false, true);
+        TextView title = line(c, n.title, 16, ink, true);
+        title.setSingleLine(true);
+        title.setEllipsize(android.text.TextUtils.TruncateAt.MARQUEE);
+        title.setMarqueeRepeatLimit(-1);
+        title.setSelected(true);
+        col.addView(title, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT));
+        if (!n.sub.isEmpty()) addLine(c, col, n.sub, 13, subtle, 1, true, true);
         return box;
     }
 
@@ -678,8 +677,8 @@ public class Media implements KavExtension {
         col.addView(rule, divider);
         addLine(c, col, he ? "המתג משתף את פרטי הניגון עם אפליקציות במכשיר. ייתכן שהמתג לא יופיע בגרסת Spotify המותקנת אצלך."
             : "The switch shares playback details with apps on this device. It may not appear in your version of Spotify.", 14, subtle, 13, false, false);
-        addLine(c, col, he ? "בניווט יופיעו השיר, האמן ומצב הניגון. במקום עטיפה יופיע תו מוזיקה."
-            : "Navigation shows the song, artist and playback state, with a music note instead of cover art.", 14, subtle, 4, false, false);
+        addLine(c, col, he ? "בניווט יופיעו השיר והאמן. במקום עטיפה יופיע תו מוזיקה."
+            : "Navigation shows the song and artist, with a music note instead of cover art.", 14, subtle, 4, false, false);
         return col;
     }
 

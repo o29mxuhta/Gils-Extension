@@ -3,13 +3,13 @@
   "name": "media",
   "displayName": "Spotify Card",
   "displayNameHe": "ספוטיפיי קארד",
-  "version": "0.7.1",
-  "release": 14,
+  "version": "0.8.0",
+  "release": 15,
   "minKav": 48,
   "api": 5,
   "icon": "icon.png",
-  "description": "Shows the Spotify song, artist and playback state in navigation. With Device Broadcast Status on, Spotify does not require Android notification access. The extension does not request that access.",
-  "descriptionHe": "מציג שיר, אמן ומצב ניגון מ־Spotify בניווט. עם שידור מופעל, אין צורך בגישה לקריאת התראות. התוסף לא מבקש את הגישה הזאת.",
+  "description": "Shows the Spotify song and artist in navigation. With Device Broadcast Status on, Spotify does not require Android notification access. The extension does not request that access.",
+  "descriptionHe": "מציג שיר ואמן מ־Spotify בניווט. עם שידור מופעל, אין צורך בגישה לקריאת התראות. התוסף לא מבקש את הגישה הזאת.",
   "native": {
     "dex": "classes.dex",
     "entry": "il.kavext.media.Media"
