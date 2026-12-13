@@ -1,14 +1,19 @@
 package il.kavext.media;
 
+import android.content.BroadcastReceiver;
 import android.content.ComponentName;
 import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
 import android.provider.Settings;
+import android.database.ContentObserver;
 import android.media.MediaMetadata;
 import android.media.session.MediaController;
 import android.media.session.MediaSessionManager;
 import android.media.session.PlaybackState;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.graphics.Bitmap;
 import android.view.View;
 import android.widget.FrameLayout;
@@ -23,8 +28,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -35,13 +40,17 @@ import kav.kavapp.api.KavExtension;
 // picked up, not a fixed list: the name shown is the app's own name, or a readable form of its package when Android
 // hides the app from Kav. When several sessions exist, a playing one wins over a paused one.
 // Reads the phone's media sessions through Kav dev's notification-listener service (MediaListener, in the fork):
-// Android only lets an app with notification access list other apps' sessions. Without that access, or when nothing
-// plays, no view is drawn and navigation looks as it always did.
-// Poll on one background worker with a fixed delay after each scan. Frequent player events cannot kick off early
-// scans or queue redraws. Publish only visible changes to the map's UI thread.
+// Android only lets an app with notification access list other apps' sessions. Without that access, Spotify
+// can opt in to sending local display-only events. Otherwise there is no banner.
+// Only the already-granted media-session mode scans. Spotify-only mode processes bounded display events;
+// frequent events cannot trigger session scans. Publish only visible changes to the map UI thread.
 public class Media implements KavExtension {
     private static final String LISTENER = "uk.noammm.kav.MediaListener";
+    private static final String SPOTIFY_METADATA = "com.spotify.music.metadatachanged";
+    private static final String SPOTIFY_PLAYBACK = "com.spotify.music.playbackstatechanged";
+    private static final String LISTENER_SETTING = "enabled_notification_listeners";
     private static final int POLL_SECONDS = 2;
+    private static final int SPOTIFY_COALESCE_MS = 500;
     private static final int MAX_ART_LOOKUPS = 6; // Initial lookup plus up to five retries per track.
 
     // Display names for common players, so they read the same as before. This is not a filter: any app with a media
@@ -63,10 +72,17 @@ public class Media implements KavExtension {
         final String title, sub, track;
         final boolean playing;
         final Bitmap art;
+        final String status;
         final MediaController controller;
 
         NowPlaying(String title, String sub, String track, boolean playing, Bitmap art,
                 MediaController controller) {
+            this(title, sub, track, playing, art, controller, "");
+        }
+
+        NowPlaying(String title, String sub, String track, boolean playing, Bitmap art,
+                MediaController controller, String status) {
+            this.status = status;
             this.title = title;
             this.sub = sub;
             this.track = track;
@@ -77,11 +93,12 @@ public class Media implements KavExtension {
 
         boolean sameBanner(NowPlaying other) {
             return other != null && title.equals(other.title) && sub.equals(other.sub)
-                && playing == other.playing && art == other.art;
+                && playing == other.playing && art == other.art && status.equals(other.status)
+                && (controller == null) == (other.controller == null);
         }
     }
 
-    private final ScheduledExecutorService worker = Executors.newSingleThreadScheduledExecutor(r -> {
+    private final ScheduledThreadPoolExecutor worker = new ScheduledThreadPoolExecutor(1, r -> {
         Thread t = new Thread(() -> {
             android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
             r.run();
@@ -89,7 +106,20 @@ public class Media implements KavExtension {
         t.setDaemon(true);
         return t;
     });
+    { worker.setRemoveOnCancelPolicy(true); }
     private volatile NowPlaying latest;
+    private volatile boolean accessGranted;
+    private ScheduledFuture<?> sessionScan, spotifyExpiry;
+    private final AtomicBoolean accessCheckPending = new AtomicBoolean();
+    private boolean receiverRegistered;
+    private final ContentObserver accessObserver = new ContentObserver(null) {
+        @Override public void onChange(boolean selfChange) {
+            if (accessCheckPending.compareAndSet(false, true)) worker.execute(() -> {
+                accessCheckPending.set(false);
+                updateAccess();
+            });
+        }
+    };
     private final AtomicBoolean redrawPending = new AtomicBoolean();
     // Only accessed on the UI thread. Tracks the snapshot for which a redraw was actually requested.
     private NowPlaying shown;
@@ -103,32 +133,168 @@ public class Media implements KavExtension {
     private ComponentName listenerComponent;
     private final Map<String, String> labels = new HashMap<>();
     private int artLookups;
+    private boolean localeHe;
+    private final SpotifyBroadcastState spotify = new SpotifyBroadcastState();
+    private static final class Signal implements SpotifyMailbox.Timed {
+        final String title, artist;
+        final long wall, elapsed, sent;
+        final boolean playing;
+
+        Signal(String title, String artist, boolean playing, long wall, long elapsed, long sent) {
+            this.title = title;
+            this.artist = artist;
+            this.playing = playing;
+            this.wall = wall;
+            this.elapsed = elapsed;
+            this.sent = sent;
+        }
+        @Override public long sent() { return sent; }
+    }
+    private final SpotifyMailbox<Signal> spotifyMailbox = new SpotifyMailbox<>(
+        job -> worker.schedule(job, SPOTIFY_COALESCE_MS, TimeUnit.MILLISECONDS), this::acceptSpotify);
+
+    private void acceptSpotify(Signal metadata, Signal state) {
+        if (accessGranted) return;
+        boolean changed = false;
+        if (metadata != null) changed |= spotify.metadata(metadata.title, metadata.artist, false,
+            metadata.sent, metadata.wall, metadata.elapsed);
+        if (state != null) changed |= spotify.playback(state.playing, false, state.sent, state.wall, state.elapsed);
+        if (changed) refreshSpotify();
+    }
+
+    private final BroadcastReceiver spotifyReceiver = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            if (accessGranted || intent == null || isInitialStickyBroadcast()) return;
+            try {
+                String action = intent.getAction();
+                long wall = System.currentTimeMillis(), sent = intent.getLongExtra("timeSent", -1);
+                if (sent <= 0 || sent < wall - SpotifyBroadcastState.MAX_EVENT_AGE_MS
+                        || sent - wall > SpotifyBroadcastState.MAX_CLOCK_SKEW_MS) return;
+                long elapsed = SystemClock.elapsedRealtime();
+                if (SPOTIFY_METADATA.equals(action)) {
+                    spotifyMailbox.offer(true, new Signal(bounded(intent.getStringExtra("track")),
+                        bounded(intent.getStringExtra("artist")), false, wall, elapsed, sent));
+                } else if (SPOTIFY_PLAYBACK.equals(action)) {
+                    android.os.Bundle extras = intent.getExtras();
+                    Object value = extras == null ? null : extras.get("playing");
+                    if (!(value instanceof Boolean)) return;
+                    spotifyMailbox.offer(false, new Signal(null, null, (Boolean) value, wall, elapsed, sent));
+                }
+            } catch (RuntimeException ignored) {
+                // Exported broadcast data is untrusted. Never use it for actions, controls, storage or network.
+            }
+        }
+    };
+
+    private static String bounded(String value) {
+        if (value == null || value.length() <= SpotifyBroadcastState.MAX_TEXT * 4) return value;
+        return value.substring(0, SpotifyBroadcastState.MAX_TEXT * 4);
+    }
+
+    private void subscribeSpotify() {
+        if (receiverRegistered) return;
+        IntentFilter filter = new IntentFilter(SPOTIFY_METADATA);
+        filter.addAction(SPOTIFY_PLAYBACK);
+        try {
+            // These cross-app events need an exported runtime receiver on newer Android. Kav's extension API has
+            // no stop callback. Like the existing scan worker, the receiver lasts until Kav's process closes.
+            if (android.os.Build.VERSION.SDK_INT >= 33) app.registerReceiver(spotifyReceiver, filter, Context.RECEIVER_EXPORTED);
+            else app.registerReceiver(spotifyReceiver, filter);
+            receiverRegistered = true;
+        } catch (RuntimeException ignored) {
+            // Device/runtime may reject registration. The existing permission-on path is unaffected.
+        }
+    }
+
+    private void unsubscribeSpotify() {
+        if (!receiverRegistered) return;
+        receiverRegistered = false;
+        try { app.unregisterReceiver(spotifyReceiver); }
+        catch (RuntimeException ignored) { /* Receiver already unavailable. */ }
+    }
+
+    private void refreshSpotify() {
+        publish(spotifyBanner());
+        if (spotifyExpiry != null) spotifyExpiry.cancel(false);
+        spotifyExpiry = null;
+        long expiresIn = spotify.untilNextExpiry(SystemClock.elapsedRealtime());
+        if (expiresIn > 0) spotifyExpiry = worker.schedule(this::refreshSpotify, expiresIn, TimeUnit.MILLISECONDS);
+    }
+
+    private void observeAccess() {
+        try {
+            app.getContentResolver().registerContentObserver(Settings.Secure.getUriFor(LISTENER_SETTING), false, accessObserver);
+        } catch (RuntimeException ignored) {
+            // Restarting Kav re-checks the grant even if the device refuses this observer.
+        }
+        updateAccess();
+    }
+
+    private void updateAccess() {
+        boolean grant = false;
+        try { grant = hasAccess(app, listenerComponent); }
+        catch (RuntimeException ignored) { /* Missing or unavailable access. */ }
+        accessGranted = grant;
+        if (grant) {
+            unsubscribeSpotify();
+            spotifyMailbox.clear();
+            spotify.clear();
+            if (spotifyExpiry != null) spotifyExpiry.cancel(false);
+            spotifyExpiry = null;
+            if (sessionScan == null) {
+                publish(null);
+                sessionScan = worker.scheduleWithFixedDelay(this::refreshSessions, 0, POLL_SECONDS, TimeUnit.SECONDS);
+            }
+        } else {
+            if (sessionScan != null) {
+                sessionScan.cancel(false);
+                sessionScan = null;
+                publish(null);
+            }
+            subscribeSpotify();
+        }
+    }
+
+    private NowPlaying spotifyBanner() {
+        SpotifyBroadcastState.Snapshot now = spotify.snapshot(SystemClock.elapsedRealtime());
+        if (now == null) return null;
+        String status = "Spotify";
+        if (now.playback == SpotifyBroadcastState.Playback.PLAYING) status += localeHe ? " · מתנגן" : " · Playing";
+        if (now.playback == SpotifyBroadcastState.Playback.PAUSED) status += localeHe ? " · מושהה" : " · Paused";
+        return new NowPlaying(now.title, now.artist, "", false, null, null, status);
+    }
 
     @Override public void start(final Kav kav) {
         this.kav = kav;
+        this.localeHe = "he".equals(kav.locale());
+        kav.settingsScreen((c, ignored) -> setup(c));
         this.app = kav.context();
         this.ui = new Handler(Looper.getMainLooper());
         this.artPx = Math.max(1, Math.round(48 * app.getResources().getDisplayMetrics().density));
         this.banner = (c, about) -> {
             final NowPlaying now = shown;
-            return now == null ? null : kav.ui().card(c, view(c, now));
+            return now == null ? null : now.controller == null ? spotifyView(c, now) : kav.ui().card(c, view(c, now));
         };
         kav.part("nav.banner", "replace", banner);
         manager = (MediaSessionManager) app.getSystemService(Context.MEDIA_SESSION_SERVICE);
         listenerComponent = new ComponentName(app.getPackageName(), LISTENER);
-        worker.scheduleWithFixedDelay(this::refresh, 0, POLL_SECONDS, TimeUnit.SECONDS);
+        worker.execute(this::observeAccess);
     }
 
-    private void refresh() {
-        final NowPlaying previous = latest;
+    private void refreshSessions() {
         NowPlaying next = null;
         try {
-            if (hasAccess(app, listenerComponent)) {
-                next = describe(pick(manager.getActiveSessions(listenerComponent)), previous);
-            }
+            if (manager != null) next = describe(pick(manager.getActiveSessions(listenerComponent)), latest);
         } catch (RuntimeException e) {
-            // Notification access is missing or Android did not return a usable session list.
+            // Access may have changed, or Android did not return a usable session list.
+            updateAccess();
+            if (!accessGranted) return;
         }
+        publish(next);
+    }
+
+    private void publish(NowPlaying next) {
+        final NowPlaying previous = latest;
         latest = next;
         if (!sameDisplay(previous, next) && redrawPending.compareAndSet(false, true)) {
             if (!ui.post(this::redraw)) redrawPending.set(false);
@@ -389,7 +555,7 @@ public class Media implements KavExtension {
             worker.execute(() -> {
                 try {
                     final NowPlaying current = latest;
-                    if (!atTap.sameBanner(current)
+                    if (!accessGranted || !atTap.sameBanner(current)
                         || !atTap.controller.getSessionToken().equals(current.controller.getSessionToken())) return;
                     if (playing) current.controller.getTransportControls().pause();
                     else current.controller.getTransportControls().play();
@@ -402,13 +568,91 @@ public class Media implements KavExtension {
         return box;
     }
 
+    private static TextView line(Context c, String text, int sp, int color, boolean centered) {
+        TextView t = new TextView(c);
+        t.setText(text);
+        t.setTextSize(sp);
+        t.setTextColor(color);
+        t.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
+        t.setGravity(centered ? android.view.Gravity.CENTER : android.view.Gravity.START);
+        return t;
+    }
+
+    private static void addLine(Context c, LinearLayout col, String text, int sp, int color, int topDp,
+            boolean centered, boolean single) {
+        TextView t = line(c, text, sp, color, centered);
+        if (single) {
+            t.setSingleLine(true);
+            t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        }
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT);
+        p.topMargin = dp(c, topDp);
+        col.addView(t, p);
+    }
+
+    private static int dp(Context c, int size) {
+        return Math.round(size * c.getResources().getDisplayMetrics().density);
+    }
+
+    private View spotifyView(Context c, NowPlaying n) {
+        int ink = 0xFFF1F1F1, subtle = 0xFFC5C5CE;
+        LinearLayout col = new LinearLayout(c);
+        col.setOrientation(LinearLayout.VERTICAL);
+        darkCard(c, col);
+        col.setPadding(dp(c, 12), dp(c, 9), dp(c, 12), dp(c, 9));
+        col.setLayoutParams(new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT));
+        col.setMinimumWidth(Math.max(1, c.getResources().getDisplayMetrics().widthPixels - dp(c, 80)));
+        addLine(c, col, n.title, 16, ink, 0, true, true);
+        if (!n.sub.isEmpty()) addLine(c, col, n.sub, 13, subtle, 1, true, true);
+        addLine(c, col, n.status, 12, subtle, 2, true, true);
+        return col;
+    }
+
+    private static void darkCard(Context c, View view) {
+        android.graphics.drawable.GradientDrawable card = new android.graphics.drawable.GradientDrawable();
+        card.setColor(0xFF141416);
+        card.setCornerRadius(dp(c, 18));
+        card.setStroke(dp(c, 1), 0xFF343439);
+        view.setBackground(card);
+    }
+
+    private View setup(Context c) {
+        boolean he = "he".equals(kav.locale());
+        int ink = 0xFFF1F1F1, subtle = 0xFFC5C5CE;
+        LinearLayout col = new LinearLayout(c);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setLayoutDirection(he ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+        darkCard(c, col);
+        col.setPadding(dp(c, 16), dp(c, 14), dp(c, 16), dp(c, 14));
+        TextView heading = line(c, he ? "הצגת ניגון מ־Spotify" : "Spotify playback", 17, ink, false);
+        heading.setTypeface(heading.getTypeface(), android.graphics.Typeface.BOLD);
+        col.addView(heading);
+        addLine(c, col, he ? "בהגדרות של Spotify, הפעל את המתג אם הוא מופיע:"
+            : "In Spotify settings, turn on this switch if it appears:", 14, ink, 9, false, false);
+        addLine(c, col, "Device Broadcast Status", 14, ink, 4, false, false);
+        View rule = new View(c);
+        rule.setBackgroundColor(0xFF363636);
+        LinearLayout.LayoutParams divider = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(c, 1));
+        divider.topMargin = dp(c, 10);
+        col.addView(rule, divider);
+        addLine(c, col, he ? "המתג משתף את פרטי הניגון עם אפליקציות במכשיר."
+            : "The switch shares playback details with apps on this device.", 14, subtle, 13, false, false);
+        addLine(c, col, he ? "בניווט יופיעו השיר, האמן ומצב הניגון בלבד."
+            : "Navigation shows the song, artist and playback state, without cover art or controls.", 14, subtle, 4, false, false);
+        addLine(c, col, he ? "לא מופיע? החלף שיר ב־Spotify וחזור לניווט."
+            : "No card? Change songs in Spotify and return to navigation.", 14, subtle, 10, false, false);
+        return col;
+    }
+
     // Check the opt-in silently. Never launch a settings screen or request access.
     private static boolean hasAccess(Context app, ComponentName listener) {
         if (android.os.Build.VERSION.SDK_INT >= 27) {
             android.app.NotificationManager notifications = app.getSystemService(android.app.NotificationManager.class);
             return notifications != null && notifications.isNotificationListenerAccessGranted(listener);
         }
-        String listeners = Settings.Secure.getString(app.getContentResolver(), "enabled_notification_listeners");
+        String listeners = Settings.Secure.getString(app.getContentResolver(), LISTENER_SETTING);
         if (listeners == null) return false;
         for (String entry : listeners.split(":")) {
             if (listener.equals(ComponentName.unflattenFromString(entry))) return true;
