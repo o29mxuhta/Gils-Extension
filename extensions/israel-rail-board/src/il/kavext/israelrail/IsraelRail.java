@@ -22,7 +22,19 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.FutureTask;
 
+import android.Manifest;
 import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.location.Location;
+import android.location.LocationListener;
+import android.location.LocationManager;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.CancellationSignal;
+import android.os.SystemClock;
+import android.provider.Settings;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
@@ -207,17 +219,52 @@ public class IsraelRail implements KavExtension {
 
     // The tab's screen: a station search, the stations, and one station's next trains with platform and delay.
     static final class BoardScreen {
+        static final long REQUEST_MS = 12_000L;
+        static final long MAX_FIX_NS = 20_000_000_000L;
+        static final long SORT_MS = 10 * 60_000L;
         final Kav kav; final Context ctx; final KavUi ui; final Handler main = new Handler(Looper.getMainLooper());
-        final LinearLayout list; final KavUi.Pages pages; final View first;
+        final LinearLayout list, locationRow; final KavUi.Pages pages; final View first;
+        final Runnable timedOut = () -> finishLocation(null);
+        final Runnable expired = () -> { byDistance = null; fill(); showLocationRow(null); };
         String filter = "";
+        List<Station> byDistance;
+        LocationManager manager;
+        LocationListener listener;
+        CancellationSignal signal;
+        int request;
+        boolean locating;
 
         BoardScreen(Kav kav, Context ctx) {
             this.kav = kav; this.ctx = ctx; this.ui = kav.ui();
-            list = column(); ScrollView scroll = new ScrollView(ctx); LinearLayout top = column();
-            top.addView(ui.header(ctx, "\u05dc\u05d5\u05d7\u05d5\u05ea \u05e8\u05db\u05d1\u05ea \u05d9\u05e9\u05e8\u05d0\u05dc"));
-            top.addView(ui.textField(ctx, "", "\u05d7\u05d9\u05e4\u05d5\u05e9 \u05ea\u05d7\u05e0\u05d4", v -> { filter = v == null ? "" : v.trim(); fill(); }));
+            list = column(); locationRow = column(); LinearLayout top = column();
+            ScrollView scroll = new ScrollView(ctx) {
+                @Override protected void onWindowVisibilityChanged(int visibility) {
+                    super.onWindowVisibilityChanged(visibility);
+                    if (visibility != View.VISIBLE && locating) cancelLocation();
+                    if (visibility == View.VISIBLE && isAttachedToWindow() && !locating) {
+                        if (!locationAllowed() && byDistance != null) {
+                            main.removeCallbacks(expired);
+                            byDistance = null;
+                            fill();
+                        }
+                        showLocationRow(null);
+                    }
+                }
+            };
+            top.addView(ui.header(ctx, "לוחות רכבת ישראל"));
+            top.addView(ui.textField(ctx, "", "חיפוש תחנה", v -> { filter = v == null ? "" : v.trim(); fill(); }));
+            top.addView(locationRow);
             top.addView(list); scroll.addView(top); first = scroll;
             pages = ui.pages(ctx, first);
+            pages.view().addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+                @Override public void onViewAttachedToWindow(View v) { fill(); showLocationRow(null); }
+                @Override public void onViewDetachedFromWindow(View v) {
+                    cancelLocation();
+                    main.removeCallbacks(expired);
+                    byDistance = null;
+                }
+            });
+            showLocationRow(null);
             fill();
         }
 
@@ -225,15 +272,147 @@ public class IsraelRail implements KavExtension {
 
         LinearLayout column() { LinearLayout l = new LinearLayout(ctx); l.setOrientation(LinearLayout.VERTICAL); return l; }
 
+        boolean locationAllowed() {
+            return ctx.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                || ctx.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+        }
+
+        void showLocationRow(String message) {
+            locationRow.removeAllViews();
+            if (locating) {
+                locationRow.addView(ui.row(ctx, "clock", "מאתר את המיקום…", "הרשימה תתעדכן כשיימצא מיקום", null));
+            } else if (!locationAllowed() && message != null) {
+                locationRow.addView(ui.row(ctx, "settings", "הגדרות מיקום של Kav", message, this::openPermissionSettings));
+            } else {
+                String title = byDistance == null ? "מיין לפי המיקום שלי" : "עדכן מיון לפי המיקום שלי";
+                locationRow.addView(ui.row(ctx, "pin", title, message, this::locate));
+            }
+        }
+
+        void openPermissionSettings() {
+            try {
+                // This opens Android's app details, not a permission prompt; the rider decides under Permissions.
+                ctx.startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.fromParts("package", ctx.getPackageName(), null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            } catch (RuntimeException ignored) {
+                showLocationRow("פתח את הרשאות Kav בהגדרות Android, ואז חזור ונסה שוב");
+            }
+        }
+
+        void locate() {
+            if (locating || !first.isShown() || first.getWindowVisibility() != View.VISIBLE) return;
+            if (!locationAllowed()) {
+                showLocationRow("כדי למיין לפי קרבה, אפשר גישה למיקום תחת הרשאות, ואז חזור ונסה שוב");
+                return;
+            }
+            byDistance = null;
+            main.removeCallbacks(expired);
+            fill();
+            locating = true;
+            int id = ++request;
+            showLocationRow(null);
+            try {
+                manager = (LocationManager) ctx.getSystemService(Context.LOCATION_SERVICE);
+                String provider = provider(manager, ctx.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED);
+                if (provider == null) { finishLocation(null); return; }
+                main.postDelayed(timedOut, REQUEST_MS);
+                if (Build.VERSION.SDK_INT >= 30) {
+                    signal = new CancellationSignal();
+                    manager.getCurrentLocation(provider, signal, ctx.getMainExecutor(), fix -> {
+                        if (locating && id == request) finishLocation(fix);
+                    });
+                } else {
+                    listener = new LocationListener() {
+                        @Override public void onLocationChanged(Location fix) { if (locating && id == request) finishLocation(fix); }
+                        @Override public void onProviderDisabled(String p) { if (locating && id == request) finishLocation(null); }
+                        @Override public void onProviderEnabled(String p) { }
+                        @Override public void onStatusChanged(String p, int status, Bundle extras) { }
+                    };
+                    manager.requestSingleUpdate(provider, listener, Looper.getMainLooper());
+                }
+            } catch (RuntimeException ignored) { finishLocation(null); }
+        }
+
+        static String provider(LocationManager manager, boolean precise) {
+            if (manager == null) return null;
+            // Literal platform provider name works on Android 12+ without linking the API-31 constant on older phones.
+            String[] order = precise ? new String[] {"fused", "gps", "network"} : new String[] {"fused", "network", "gps"};
+            for (String p : order) {
+                try {
+                    if (manager.getAllProviders().contains(p) && manager.isProviderEnabled(p)) return p;
+                } catch (RuntimeException ignored) { }
+            }
+            return null;
+        }
+
+        void cancelLocation() {
+            ++request;
+            locating = false;
+            main.removeCallbacks(timedOut);
+            if (signal != null) { signal.cancel(); signal = null; }
+            if (listener != null && manager != null) {
+                try { manager.removeUpdates(listener); } catch (RuntimeException ignored) { }
+            }
+            listener = null;
+            manager = null;
+        }
+
+        void finishLocation(Location fix) {
+            cancelLocation();
+            if (!first.isShown() || first.getWindowVisibility() != View.VISIBLE) return;
+            if (!locationAllowed()) {
+                showLocationRow("כדי למיין לפי קרבה, אפשר גישה למיקום תחת הרשאות, ואז חזור ונסה שוב");
+                return;
+            }
+            if (fix != null && fresh(SystemClock.elapsedRealtimeNanos(), fix.getElapsedRealtimeNanos(), fix.getLatitude(), fix.getLongitude())) {
+                try {
+                    byDistance = stations(fix.getLatitude(), fix.getLongitude());
+                    long ageMs = (SystemClock.elapsedRealtimeNanos() - fix.getElapsedRealtimeNanos()) / 1_000_000L;
+                    main.postDelayed(expired, SORT_MS - ageMs);
+                    fill();
+                    showLocationRow("מסודר לפי מרחק בקו אווירי");
+                    return;
+                } catch (Exception ignored) { }
+            }
+            showLocationRow("לא נמצא מיקום עדכני. ודא שהמיקום במכשיר מופעל ונסה שוב");
+        }
+
+        static boolean fresh(long now, long when, double lat, double lon) {
+            return when > 0 && when <= now && now - when <= MAX_FIX_NS
+                && lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180;
+        }
+
+        static double metres(double a, double b, double c, double d) {
+            double y = Math.sin(Math.toRadians(c - a) / 2), x = Math.sin(Math.toRadians(d - b) / 2);
+            double h = y * y + Math.cos(Math.toRadians(a)) * Math.cos(Math.toRadians(c)) * x * x;
+            return 12_742_000.0 * Math.asin(Math.sqrt(Math.min(1.0, h)));
+        }
+
+        static final class Station {
+            final int id; final String name; final double distance;
+            Station(int id, String name, double distance) { this.id = id; this.name = name; this.distance = distance; }
+        }
+
+        static List<Station> stations(Double lat, Double lon) throws Exception {
+            List<Station> rows = new ArrayList<>();
+            JSONArray all = new JSONArray(STATIONS);
+            for (int i = 0; i < all.length(); i++) {
+                JSONArray s = all.getJSONArray(i);
+                rows.add(new Station(s.getInt(0), s.getString(1), lat == null ? -1 : metres(lat, lon, s.getDouble(2), s.getDouble(3))));
+            }
+            if (lat != null) Collections.sort(rows, (a, b) -> Double.compare(a.distance, b.distance));
+            return rows;
+        }
+
         void fill() {
             list.removeAllViews();
             try {
-                JSONArray all = new JSONArray(STATIONS);
-                for (int i = 0; i < all.length(); i++) {
-                    JSONArray s = all.getJSONArray(i);
-                    final String name = s.getString(1); final int id = s.getInt(0);
-                    if (!filter.isEmpty() && !name.contains(filter)) continue;
-                    list.addView(ui.row(ctx, "train", name, null, () -> pages.forward(board(id, name))));
+                for (Station s : byDistance != null ? byDistance : stations(null, null)) {
+                    if (!filter.isEmpty() && !s.name.contains(filter)) continue;
+                    list.addView(ui.row(ctx, "train", s.name, null, () -> {
+                        if (locating) { cancelLocation(); showLocationRow(null); }
+                        pages.forward(board(s.id, s.name));
+                    }));
                 }
             } catch (Exception e) { kav.log("board list: " + e); }
         }
