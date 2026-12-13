@@ -647,20 +647,39 @@ public class Media implements KavExtension {
         TextView heading = line(c, he ? "הצגת ניגון מ־Spotify" : "Spotify playback", 17, ink, false);
         heading.setTypeface(heading.getTypeface(), android.graphics.Typeface.BOLD);
         col.addView(heading);
-        addLine(c, col, he ? "בהגדרות של Spotify, הפעל את המתג אם הוא מופיע:"
-            : "In Spotify settings, turn on this switch if it appears:", 14, ink, 9, false, false);
-        addLine(c, col, "Device Broadcast Status", 14, ink, 4, false, false);
+        addLine(c, col, he ? "כדי שהכרטיס יראה מה מתנגן בלי גישה להתראות, הפעל שידור ב־Spotify:"
+            : "To show what is playing without notification access, turn on broadcasting in Spotify:", 14, ink, 9, false, false);
+        addLine(c, col, he ? "1. פתח את Spotify" : "1. Open Spotify", 14, ink, 6, false, false);
+        addLine(c, col, he ? "2. הקש על תמונת הפרופיל" : "2. Tap your profile picture", 14, ink, 3, false, false);
+        addLine(c, col, he ? "3. היכנס ל־Settings and privacy (הגדרות ופרטיות)" : "3. Tap Settings and privacy", 14, ink, 3, false, false);
+        addLine(c, col, he ? "4. גלול והפעל את Device Broadcast Status"
+            : "4. Scroll down and turn on Device Broadcast Status", 14, ink, 3, false, false);
+        LinearLayout callout = new LinearLayout(c);
+        callout.setOrientation(LinearLayout.VERTICAL);
+        callout.setPadding(dp(c, 12), dp(c, 9), dp(c, 12), dp(c, 9));
+        android.graphics.drawable.GradientDrawable highlight = new android.graphics.drawable.GradientDrawable();
+        highlight.setColor(0xFF263447);
+        highlight.setCornerRadius(dp(c, 10));
+        highlight.setStroke(dp(c, 1), 0xFF8FB9EF);
+        callout.setBackground(highlight);
+        TextView tip = line(c, he ? "הפס לא מופיע?" : "No banner?", 16, 0xFFFFFFFF, false);
+        tip.setTypeface(tip.getTypeface(), android.graphics.Typeface.BOLD);
+        callout.addView(tip);
+        addLine(c, callout, he ? "אם כבר מתנגן שיר, נסה להחליף שיר ב־Spotify ולחזור לניווט, או חכה לשיר הבא."
+            : "If a song is already playing, try switching songs in Spotify and returning to navigation, or wait for the next song.", 14, 0xFFFFFFFF, 4, false, false);
+        LinearLayout.LayoutParams tipParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT);
+        tipParams.topMargin = dp(c, 12);
+        col.addView(callout, tipParams);
         View rule = new View(c);
         rule.setBackgroundColor(0xFF363636);
         LinearLayout.LayoutParams divider = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(c, 1));
         divider.topMargin = dp(c, 10);
         col.addView(rule, divider);
-        addLine(c, col, he ? "המתג משתף את פרטי הניגון עם אפליקציות במכשיר."
-            : "The switch shares playback details with apps on this device.", 14, subtle, 13, false, false);
+        addLine(c, col, he ? "המתג משתף את פרטי הניגון עם אפליקציות במכשיר. ייתכן שהמתג לא יופיע בגרסת Spotify המותקנת אצלך."
+            : "The switch shares playback details with apps on this device. It may not appear in your version of Spotify.", 14, subtle, 13, false, false);
         addLine(c, col, he ? "בניווט יופיעו השיר, האמן ומצב הניגון. במקום עטיפה יופיע תו מוזיקה."
             : "Navigation shows the song, artist and playback state, with a music note instead of cover art.", 14, subtle, 4, false, false);
-        addLine(c, col, he ? "לא מופיע? החלף שיר ב־Spotify וחזור לניווט."
-            : "No card? Change songs in Spotify and return to navigation.", 14, subtle, 10, false, false);
         return col;
     }
 
