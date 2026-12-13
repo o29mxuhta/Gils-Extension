@@ -2,17 +2,12 @@ package il.kavext.media;
 
 import android.content.ComponentName;
 import android.content.Context;
-import android.content.Intent;
-import android.net.Uri;
 import android.provider.Settings;
-import android.widget.Button;
 import android.media.MediaMetadata;
 import android.media.session.MediaController;
-import android.media.session.MediaSession;
 import android.media.session.MediaSessionManager;
 import android.media.session.PlaybackState;
 import android.os.Handler;
-import android.os.HandlerThread;
 import android.os.Looper;
 import android.graphics.Bitmap;
 import android.view.View;
@@ -28,6 +23,10 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import kav.kavapp.api.Kav;
 import kav.kavapp.api.KavExtension;
@@ -38,15 +37,12 @@ import kav.kavapp.api.KavExtension;
 // Reads the phone's media sessions through Kav dev's notification-listener service (MediaListener, in the fork):
 // Android only lets an app with notification access list other apps' sessions. Without that access, or when nothing
 // plays, no view is drawn and navigation looks as it always did.
-// Updates are event driven: Android tells the extension when sessions start or stop and when the track or the
-// play/pause state changes, so there is no per-second polling. A slow tick (every 15 seconds) stays as a safety net,
-// shortened to 3 seconds for the first few checks of a track whose artwork has not arrived yet. All session, artwork
-// and app-name work happens on one background thread; the map's UI thread only draws the card.
+// Poll on one background worker with a fixed delay after each scan. Frequent player events cannot kick off early
+// scans or queue redraws. Publish only visible changes to the map's UI thread.
 public class Media implements KavExtension {
     private static final String LISTENER = "uk.noammm.kav.MediaListener";
-
-    private static final long SAFETY_TICK_MS = 15000;
-    private static final long ART_RETRY_MS = 3000;
+    private static final int POLL_SECONDS = 2;
+    private static final int MAX_ART_LOOKUPS = 6; // Initial lookup plus up to five retries per track.
 
     // Display names for common players, so they read the same as before. This is not a filter: any app with a media
     // session shows; these only keep the familiar names where the app's own name is hidden from Kav or reads oddly.
@@ -63,15 +59,14 @@ public class Media implements KavExtension {
         {"com.kshirsagar.musicolet", "Musicolet"},
     };
 
-    private static final class NowPlaying {
-        final String label, title, sub, track;
+    static final class NowPlaying {
+        final String title, sub, track;
         final boolean playing;
         final Bitmap art;
         final MediaController controller;
 
-        NowPlaying(String label, String title, String sub, String track, boolean playing, Bitmap art,
+        NowPlaying(String title, String sub, String track, boolean playing, Bitmap art,
                 MediaController controller) {
-            this.label = label;
             this.title = title;
             this.sub = sub;
             this.track = track;
@@ -81,33 +76,33 @@ public class Media implements KavExtension {
         }
 
         boolean sameBanner(NowPlaying other) {
-            return other != null && label.equals(other.label) && title.equals(other.title) && sub.equals(other.sub)
-                && track.equals(other.track) && playing == other.playing && art == other.art;
+            return other != null && title.equals(other.title) && sub.equals(other.sub)
+                && playing == other.playing && art == other.art;
         }
     }
 
-    // One background thread carries every session read, artwork scale and app-name lookup; it also receives Android's
-    // session and player callbacks. The UI thread only draws the card, so the map never waits on media work.
-    private final HandlerThread thread = new HandlerThread("Kav media", android.os.Process.THREAD_PRIORITY_BACKGROUND);
-    // The worker publishes immutable snapshots; the card and its redraw notification run on the UI thread.
+    private final ScheduledExecutorService worker = Executors.newSingleThreadScheduledExecutor(r -> {
+        Thread t = new Thread(() -> {
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
+            r.run();
+        }, "Kav media");
+        t.setDaemon(true);
+        return t;
+    });
     private volatile NowPlaying latest;
+    private final AtomicBoolean redrawPending = new AtomicBoolean();
+    // Only accessed on the UI thread. Tracks the snapshot for which a redraw was actually requested.
+    private NowPlaying shown;
 
     private Kav kav;
     private Context app;
     private Handler ui;
-    private Handler bg;
     private Kav.Card banner;
     private int artPx;
     private MediaSessionManager manager;
     private ComponentName listenerComponent;
-    private MediaController.Callback playerChanged;
-    // Sessions with a registered callback, by token; re-registered only when the set of sessions changes.
-    private final Map<MediaSession.Token, MediaController> watched = new HashMap<>();
-    // App names by package, so they are looked up once, not on every change.
     private final Map<String, String> labels = new HashMap<>();
-    // Artwork is retried a few times after a track appears, then given up on until the track changes.
-    private int artRetries;
-    private final Runnable tick = this::refresh;
+    private int artLookups;
 
     @Override public void start(final Kav kav) {
         this.kav = kav;
@@ -115,80 +110,42 @@ public class Media implements KavExtension {
         this.ui = new Handler(Looper.getMainLooper());
         this.artPx = Math.max(1, Math.round(48 * app.getResources().getDisplayMetrics().density));
         this.banner = (c, about) -> {
-            final NowPlaying now = latest;
+            final NowPlaying now = shown;
             return now == null ? null : kav.ui().card(c, view(c, now));
         };
-        kav.settingsScreen((c, about) -> settings(c));
         kav.part("nav.banner", "replace", banner);
-        thread.setDaemon(true);
-        thread.start();
-        bg = new Handler(thread.getLooper());
         manager = (MediaSessionManager) app.getSystemService(Context.MEDIA_SESSION_SERVICE);
         listenerComponent = new ComponentName(app.getPackageName(), LISTENER);
-        playerChanged = new MediaController.Callback() {
-            @Override public void onPlaybackStateChanged(PlaybackState state) { bg.post(tick); }
-            @Override public void onMetadataChanged(MediaMetadata metadata) { bg.post(tick); }
-            @Override public void onSessionDestroyed() { bg.post(tick); }
-        };
-        try {
-            manager.addOnActiveSessionsChangedListener(controllers -> bg.post(tick), listenerComponent, bg);
-        } catch (RuntimeException e) {
-            // No notification access (yet): the tick below still picks the sessions up once it is granted.
-        }
-        bg.post(tick);
+        worker.scheduleWithFixedDelay(this::refresh, 0, POLL_SECONDS, TimeUnit.SECONDS);
     }
 
-    // Runs on the background thread: sync callbacks with the live sessions, pick what to show, redraw on a change.
     private void refresh() {
-        List<MediaController> sessions = null;
+        final NowPlaying previous = latest;
+        NowPlaying next = null;
         try {
-            sessions = manager.getActiveSessions(listenerComponent);
+            if (hasAccess(app, listenerComponent)) {
+                next = describe(pick(manager.getActiveSessions(listenerComponent)), previous);
+            }
         } catch (RuntimeException e) {
             // Notification access is missing or Android did not return a usable session list.
         }
-        Map<MediaSession.Token, MediaController> live = new HashMap<>();
-        if (sessions != null) {
-            for (MediaController mc : sessions) {
-                if (mc == null) continue;
-                try {
-                    live.put(mc.getSessionToken(), mc);
-                } catch (RuntimeException e) {
-                    // A session that died while listed; skip it.
-                }
-            }
-        }
-        for (Map.Entry<MediaSession.Token, MediaController> e : watched.entrySet()) {
-            if (!live.containsKey(e.getKey())) {
-                try {
-                    e.getValue().unregisterCallback(playerChanged);
-                } catch (RuntimeException ignored) {
-                }
-            }
-        }
-        watched.entrySet().removeIf(e -> !live.containsKey(e.getKey()));
-        for (Map.Entry<MediaSession.Token, MediaController> e : live.entrySet()) {
-            if (!watched.containsKey(e.getKey())) {
-                try {
-                    e.getValue().registerCallback(playerChanged, bg);
-                    watched.put(e.getKey(), e.getValue());
-                } catch (RuntimeException e2) {
-                    // The session died as it was registered; the next change or tick catches its successor.
-                }
-            }
-        }
-
-        final NowPlaying previous = latest;
-        final NowPlaying next = describe(pick(sessions), previous);
         latest = next;
-        if (next == null || previous == null || !next.track.equals(previous.track)) artRetries = 0;
-        if (next == null ? previous != null : !next.sameBanner(previous)) {
-            ui.post(() -> kav.part("nav.banner", "replace", banner));
+        if (!sameDisplay(previous, next) && redrawPending.compareAndSet(false, true)) {
+            if (!ui.post(this::redraw)) redrawPending.set(false);
         }
-        // Until a track's artwork arrives, look again a few times soon; otherwise drift back to the slow safety tick.
-        boolean waitingForArt = next != null && next.art == null && artRetries < 5;
-        if (waitingForArt) artRetries++;
-        bg.removeCallbacks(tick);
-        bg.postDelayed(tick, waitingForArt ? ART_RETRY_MS : SAFETY_TICK_MS);
+    }
+
+    private void redraw() {
+        // Release the slot before reading latest, so a concurrent change is either seen now or queues the next check.
+        redrawPending.set(false);
+        final NowPlaying next = latest;
+        if (sameDisplay(shown, next)) return;
+        shown = next;
+        kav.part("nav.banner", "replace", banner);
+    }
+
+    static boolean sameDisplay(NowPlaying first, NowPlaying second) {
+        return first == null ? second == null : first.sameBanner(second);
     }
 
     // How active a playback state is: 2 playing, 1 moving between tracks (buffering, seeking, skipping), 0 paused,
@@ -211,10 +168,21 @@ public class Media implements KavExtension {
     // whose playback position moved most recently. A session without a playback state gives no evidence of playback
     // and is left out; one with an active state but no metadata still counts and shows the app's name. Null when no
     // session qualifies.
-    private static MediaController pick(List<MediaController> sessions) {
+    private static final class Player {
+        final MediaController controller;
+        final int state;
+
+        Player(MediaController controller, int state) {
+            this.controller = controller;
+            this.state = state;
+        }
+    }
+
+    private static Player pick(List<MediaController> sessions) {
         if (sessions == null) return null;
         MediaController best = null;
         int bestRank = -1;
+        int bestState = PlaybackState.STATE_NONE;
         long bestTime = Long.MIN_VALUE;
         for (MediaController mc : sessions) {
             if (mc == null) continue;
@@ -225,25 +193,25 @@ public class Media implements KavExtension {
                 continue;
             }
             if (ps == null) continue;
-            int rank = rankOf(ps.getState());
+            int state = ps.getState();
+            int rank = rankOf(state);
             if (rank < 0) continue;
             long moved = ps.getLastPositionUpdateTime();
             if (rank > bestRank || (rank == bestRank && moved > bestTime)) {
                 best = mc;
                 bestRank = rank;
+                bestState = state;
                 bestTime = moved;
             }
         }
-        return best;
+        return best == null ? null : new Player(best, bestState);
     }
 
     // The banner's snapshot of one session, reusing the previous artwork while the same track is on.
-    private NowPlaying describe(MediaController mc, NowPlaying previous) {
-        if (mc == null) return null;
+    private NowPlaying describe(Player player, NowPlaying previous) {
+        if (player == null) return null;
         try {
-            PlaybackState ps = mc.getPlaybackState();
-            if (ps == null || rankOf(ps.getState()) < 0) return null;
-            int st = ps.getState();
+            MediaController mc = player.controller;
             // A player can report an active state with no metadata at all: show the app's name and keep the controls.
             MediaMetadata md = mc.getMetadata();
             String pkg = mc.getPackageName();
@@ -268,15 +236,18 @@ public class Media implements KavExtension {
                 sub = artist.isEmpty() ? label : artist + " · " + label;
             }
             String track = pkg + "\n" + id + "\n" + title + "\n" + artist;
-            Bitmap art = previous != null && track.equals(previous.track) ? previous.art : null;
-            // Retry artwork that was not ready when the song appeared; never scale a cover again for the same track.
-            if (art == null && md != null) {
+            final boolean sameTrack = previous != null && track.equals(previous.track);
+            if (!sameTrack) artLookups = 0;
+            Bitmap art = sameTrack ? previous.art : null;
+            // Retry missing artwork a bounded number of times; scale each cover only once for the current track.
+            if (art == null && md != null && artLookups < MAX_ART_LOOKUPS) {
+                artLookups++;
                 Bitmap b = md.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);
                 if (b == null) b = md.getBitmap(MediaMetadata.METADATA_KEY_ART);
                 if (b == null) b = md.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON);
                 art = smallArt(b, artPx);
             }
-            return new NowPlaying(label, title, sub, track, st == PlaybackState.STATE_PLAYING, art, mc);
+            return new NowPlaying(title, sub, track, player.state == PlaybackState.STATE_PLAYING, art, mc);
         } catch (RuntimeException e) {
             return null;
         }
@@ -413,14 +384,17 @@ public class Media implements KavExtension {
         };
         mark.setClickable(true);
         mark.setOnClickListener(v -> {
-            bg.post(() -> {
+            final NowPlaying atTap = latest;
+            if (!n.sameBanner(atTap)) return;
+            worker.execute(() -> {
                 try {
                     final NowPlaying current = latest;
-                    if (current == null || !n.track.equals(current.track)) return;
+                    if (!atTap.sameBanner(current)
+                        || !atTap.controller.getSessionToken().equals(current.controller.getSessionToken())) return;
                     if (playing) current.controller.getTransportControls().pause();
                     else current.controller.getTransportControls().play();
                 } catch (RuntimeException e) {
-                    // The player went away; the next change draws nothing or the new state.
+                    // The player went away; the next poll shows nothing or the new state.
                 }
             });
         });
@@ -428,72 +402,17 @@ public class Media implements KavExtension {
         return box;
     }
 
-    private static boolean granted(Context app) {
-        try {
-            String on = Settings.Secure.getString(app.getContentResolver(), "enabled_notification_listeners");
-            return on != null && on.contains(app.getPackageName() + "/" + LISTENER);
-        } catch (RuntimeException e) {
-            return false;
+    // Check the opt-in silently. Never launch a settings screen or request access.
+    private static boolean hasAccess(Context app, ComponentName listener) {
+        if (android.os.Build.VERSION.SDK_INT >= 27) {
+            android.app.NotificationManager notifications = app.getSystemService(android.app.NotificationManager.class);
+            return notifications != null && notifications.isNotificationListenerAccessGranted(listener);
         }
-    }
-
-    private static void open(Context c, Intent i) {
-        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        c.startActivity(i);
-    }
-
-    // The extension's own settings view: whether Kav may see what is playing, and the buttons to get there.
-    private static View settings(final Context c) {
-        final Context app = c.getApplicationContext();
-        float d = c.getResources().getDisplayMetrics().density;
-        LinearLayout col = new LinearLayout(c);
-        col.setOrientation(LinearLayout.VERTICAL);
-        int p = (int) (8 * d);
-        col.setPadding(p, p, p, p);
-        final TextView status = new TextView(c);
-        status.setTextSize(16);
-        status.setTextColor(0xFFFFFFFF);
-        status.setText(granted(app) ? "Notification access: on" : "Notification access: off (Media shows nothing until it is on)");
-        col.addView(status);
-        Button access = new Button(c);
-        access.setText("Open notification access for Kav media");
-        access.setOnClickListener(v -> {
-            try {
-                Intent i = new Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS);
-                i.putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME,
-                    new ComponentName(app.getPackageName(), LISTENER).flattenToString());
-                open(c, i);
-            } catch (RuntimeException e) {
-                try {
-                    open(c, new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
-                } catch (RuntimeException e2) {
-                    status.setText("Could not open the screen. Open it by hand: Settings, Notifications, Device & app notifications.");
-                }
-            }
-        });
-        col.addView(access);
-        Button info = new Button(c);
-        info.setText("Open this app's settings (Allow restricted settings)");
-        info.setOnClickListener(v -> {
-            try {
-                open(c, new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + app.getPackageName())));
-            } catch (RuntimeException e) {
-                status.setText("Could not open the app's settings.");
-            }
-        });
-        col.addView(info);
-        Button again = new Button(c);
-        again.setText("Check again");
-        again.setOnClickListener(v -> status.setText(granted(app) ? "Notification access: on" : "Notification access: off (Media shows nothing until it is on)"));
-        col.addView(again);
-        TextView help = new TextView(c);
-        help.setTextSize(13);
-        help.setTextColor(0xFFB0B0B8);
-        help.setText("Android only tells Kav what other apps play when Kav has notification access. It reads no notifications. "
-            + "If the switch is greyed out or you get a message that the setting is restricted (the app was installed from a file, not a store): "
-            + "open this app's settings, tap the three dots at the top right, choose Allow restricted settings, then come back and use the first button. "
-            + "If the screen does not list Kav media, it is under Settings, Notifications, Device & app notifications (Samsung: Settings, Apps, three dots, Special access).");
-        col.addView(help);
-        return col;
+        String listeners = Settings.Secure.getString(app.getContentResolver(), "enabled_notification_listeners");
+        if (listeners == null) return false;
+        for (String entry : listeners.split(":")) {
+            if (listener.equals(ComponentName.unflattenFromString(entry))) return true;
+        }
+        return false;
     }
 }

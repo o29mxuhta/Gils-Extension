@@ -3,14 +3,13 @@
   "name": "media",
   "displayName": "Media",
   "displayNameHe": "מדיה",
-  "version": "0.6.0",
-  "release": 10,
+  "version": "0.6.1",
+  "release": 11,
   "minKav": 48,
   "api": 5,
   "icon": "icon.png",
-  "adds": ["settings", "notifications"],
-  "description": "Shows what is playing on the phone, from any media app, over the map while a trip is under way. Needs notification access for Kav dev. Personal use, untested on a device.",
-  "descriptionHe": "מציג מה מתנגן בטלפון, מכל אפליקציית מדיה, מעל המפה בזמן נסיעה. דורש גישה להתראות עבור Kav dev.",
+  "description": "Shows what is playing on the phone, from any media app, over the map while a trip is under way. Only appears if Kav Dev already has Android notification access; it does not ask for access. Personal use, untested on a device.",
+  "descriptionHe": "מציג מה מתנגן בטלפון, מכל אפליקציית מדיה, מעל המפה בזמן נסיעה. הכרטיס מופיע רק אם כבר ניתנה ל-Kav Dev גישה להתראות; ההרחבה לא מבקשת גישה.",
   "native": { "dex": "classes.dex", "entry": "il.kavext.media.Media" },
   "contributions": [
     { "id": "banner", "capability": "part.nav.banner" }
