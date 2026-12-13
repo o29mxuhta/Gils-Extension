@@ -21,13 +21,21 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
+import android.content.Context;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.View;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+
 import org.json.JSONArray;
 import org.json.JSONObject;
 
 import kav.kavapp.api.Kav;
 import kav.kavapp.api.KavExtension;
+import kav.kavapp.api.KavUi;
 
-// Israel Railways' own times at the railway's stations, as stop boards of their own beside Kav's: the railway's platform
+// Israel Railways' own times at the railway's stations, as a tab of its own, not as stops in Kav's Stops tab: the railway's platform
 // and its delay in minutes for each train, from the railway's timetable service (rail-api.rail.co.il, the same public
 // key its website sends). The railway gives each train's place only as the stations it last passed and comes to next, so
 // there is no position on a map here, only times, platforms and delays. Stations are built in (the railway's own list,
@@ -54,8 +62,10 @@ public class IsraelRail implements KavExtension {
                 names.put(String.valueOf(s.getInt(0)), new String[] {s.getString(1)});
             }
         } catch (Exception e) { kav.log("stations unreadable: " + e); }
-        kav.provide("board.stops", in -> stops());
-        kav.provide("board.departures", in -> departures(new JSONObject(in), kav));
+        // The rider's own tab (manifest page "board", "tab": true): Kav shows it only when the rider switches
+        // "Show as a tab" on for it. It lists the railway's stations and opens one's board. Since 1.1.0 the extension
+        // no longer adds stops to Kav's Stops tab or search (no board.provide), so Kav's own stations stand alone there.
+        kav.screen("board", (ctx, args) -> new BoardScreen(kav, ctx).root());
         kav.log("Israel Railways boards ready");
     }
 
@@ -161,5 +171,72 @@ public class IsraelRail implements KavExtension {
         Collections.sort(rows, (a, b) -> Long.compare(a.optLong("estimated", a.optLong("time")), b.optLong("estimated", b.optLong("time"))));
         for (int i = 0; i < rows.size() && i < limit; i++) out.put(rows.get(i));
         return out.length() == 0 ? "null" : out.toString();
+    }
+
+    // The tab's screen: a station search, the stations, and one station's next trains with platform and delay.
+    static final class BoardScreen {
+        final Kav kav; final Context ctx; final KavUi ui; final Handler main = new Handler(Looper.getMainLooper());
+        final LinearLayout list; final KavUi.Pages pages; final View first;
+        String filter = "";
+
+        BoardScreen(Kav kav, Context ctx) {
+            this.kav = kav; this.ctx = ctx; this.ui = kav.ui();
+            list = column(); ScrollView scroll = new ScrollView(ctx); LinearLayout top = column();
+            top.addView(ui.header(ctx, "\u05dc\u05d5\u05d7\u05d5\u05ea \u05e8\u05db\u05d1\u05ea \u05d9\u05e9\u05e8\u05d0\u05dc"));
+            top.addView(ui.textField(ctx, "", "\u05d7\u05d9\u05e4\u05d5\u05e9 \u05ea\u05d7\u05e0\u05d4", v -> { filter = v == null ? "" : v.trim(); fill(); }));
+            top.addView(list); scroll.addView(top); first = scroll;
+            pages = ui.pages(ctx, first);
+            fill();
+        }
+
+        View root() { return pages.view(); }
+
+        LinearLayout column() { LinearLayout l = new LinearLayout(ctx); l.setOrientation(LinearLayout.VERTICAL); return l; }
+
+        void fill() {
+            list.removeAllViews();
+            try {
+                JSONArray all = new JSONArray(STATIONS);
+                for (int i = 0; i < all.length(); i++) {
+                    JSONArray s = all.getJSONArray(i);
+                    final String name = s.getString(1); final int id = s.getInt(0);
+                    if (!filter.isEmpty() && !name.contains(filter)) continue;
+                    list.addView(ui.row(ctx, "train", name, null, () -> pages.forward(board(id, name))));
+                }
+            } catch (Exception e) { kav.log("board list: " + e); }
+        }
+
+        View board(final int id, String name) {
+            final LinearLayout col = column(); ScrollView sv = new ScrollView(ctx); sv.addView(col);
+            col.addView(ui.row(ctx, "list", "\u05d7\u05d6\u05e8\u05d4 \u05dc\u05e8\u05e9\u05d9\u05de\u05d4", null, () -> pages.back(first)));
+            col.addView(ui.header(ctx, name));
+            col.addView(ui.row(ctx, "clock", "\u05d8\u05d5\u05e2\u05df\u2026", null, null));
+            new Thread(() -> {
+                final List<View> rows = new ArrayList<>(); String err = null;
+                try {
+                    String out = departures(new JSONObject().put("stop", String.valueOf(id)).put("limit", 12), kav);
+                    JSONArray a = "null".equals(out) ? new JSONArray() : new JSONArray(out);
+                    DateTimeFormatter f = DateTimeFormatter.ofPattern("HH:mm");
+                    for (int i = 0; i < a.length(); i++) {
+                        JSONObject r = a.getJSONObject(i);
+                        long t = r.optLong("estimated", r.getLong("time"));
+                        long late = r.has("estimated") ? (r.getLong("estimated") - r.getLong("time")) / 60 : 0;
+                        String title = java.time.Instant.ofEpochSecond(t).atZone(ISRAEL).format(f)
+                            + (late != 0 ? "  (" + (late > 0 ? "+" : "") + late + " \u05d3\u05e7\u05f3)" : "");
+                        String sub = (r.has("platform") ? "\u05e8\u05e6\u05d9\u05e3 " + r.getString("platform") : "")
+                            + (r.has("headsign") ? (r.has("platform") ? " \u00b7 " : "") + "\u05dc\u05db\u05d9\u05d5\u05d5\u05df " + r.getString("headsign") : "");
+                        rows.add(ui.row(ctx, "train", title, sub, null));
+                    }
+                    if (rows.isEmpty()) rows.add(ui.row(ctx, "info", "\u05d0\u05d9\u05df \u05d9\u05e6\u05d9\u05d0\u05d5\u05ea \u05e7\u05e8\u05d5\u05d1\u05d5\u05ea", null, null));
+                } catch (Exception e) { err = String.valueOf(e); kav.log("board " + id + ": " + e); }
+                final String error = err;
+                main.post(() -> {
+                    col.removeViewAt(2);
+                    if (error != null) col.addView(ui.row(ctx, "warning", "\u05e8\u05db\u05d1\u05ea \u05d9\u05e9\u05e8\u05d0\u05dc \u05dc\u05d0 \u05e2\u05e0\u05ea\u05d4", "\u05e0\u05e1\u05d4 \u05e9\u05d5\u05d1 \u05de\u05d0\u05d5\u05d7\u05e8 \u05d9\u05d5\u05ea\u05e8", null));
+                    else for (View v : rows) col.addView(v);
+                });
+            }, "israelrail-board").start();
+            return sv;
+        }
     }
 }
