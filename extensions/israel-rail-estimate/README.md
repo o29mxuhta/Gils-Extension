@@ -1,0 +1,7 @@
+# Israel Railways position estimate for Kav
+
+An opt-in Israel Railways chip under the Live heading. Enter the public train number in the sheet. The app sends only that number, a time range, and an associated public route and service date to Open Bus Stride. It does not request or use the phone's location, history, or a secret. It does not change Kav's own map.
+
+The extension matches a train's rail report to a single scheduled GTFS journey using the service date, Ministry route identifier and first departure instant. It uses successive points checked for movement, speed, order, and a uniquely plausible corridor between scheduled stops. The corridor is not mapped track geometry. It never snaps a point to the route or projects it as a current location. It can show a conservatively bounded station interval, the last plausible point and its report time, or no reliable estimate. Static station timing only corroborates a match; it cannot produce a point by itself. The service may omit trains, or send stale positions with recent timestamps.
+
+Sources: [Open Bus Stride API](https://open-bus-stride-api.hasadna.org.il/docs), [Ministry GTFS](https://gtfs.mot.gov.il/gtfsfiles/), [SIRI archive](https://open-bus-siri-requester.hasadna.org.il/2026/12/17/19/). Install only if you're comfortable with native Kav extensions running with full app access. This version does not automatically poll external data. It re-evaluates the age of already-loaded evidence while the sheet stays open.
