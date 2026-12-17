@@ -1,14 +1,32 @@
 package il.kavext.railestimate;
 
 import java.util.*;
+import java.time.Instant;
+import java.time.ZoneId;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
 /** Joins the public Ministry feed and timetable without ever treating a timetable as an observation. */
 final class RailMapData {
-    static final int TIMETABLE_LIMIT = 4200, REPORT_LIMIT = 1200;
+    static final int TIMETABLE_LIMIT = 2500, FALLBACK_LIMIT = 1200, REPORT_LIMIT = 1200;
     private static final long WINDOW_AFTER = 900;
+    private static final ZoneId ISRAEL = ZoneId.of("Asia/Jerusalem");
+    static String stamp(long sec) { return Instant.ofEpochSecond(sec).toString().replace(":","%3A"); }
+    static String timetablePath(long now, boolean narrow) {
+        long center=now-Math.floorMod(now,60), from=center-(narrow?45:180)*60, to=center+45*60;
+        String fromDay=Instant.ofEpochSecond(from).atZone(ISRAEL).toLocalDate().toString();
+        String toDay=Instant.ofEpochSecond(to).atZone(ISRAEL).toLocalDate().toString();
+        return "/gtfs_ride_stops/list?gtfs_route__operator_refs=2&gtfs_route__route_type=2"
+            +"&gtfs_route__date_from="+fromDay+"&gtfs_route__date_to="+toDay
+            +"&arrival_time_from="+stamp(from)+"&arrival_time_to="+stamp(to)
+            +"&limit="+(narrow?FALLBACK_LIMIT:TIMETABLE_LIMIT);
+    }
+    static String reportsPath(long now) {
+        return "/siri_vehicle_locations/list?siri_routes__operator_ref=2&recorded_at_time_from="+stamp(now-420)
+            +"&recorded_at_time_to="+stamp(now)+"&order_by=recorded_at_time%20desc&limit="+REPORT_LIMIT;
+    }
+
 
     private static final class Stop {
         final int order, route, code;

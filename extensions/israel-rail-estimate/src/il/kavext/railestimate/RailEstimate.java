@@ -17,7 +17,6 @@ import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
-import java.time.Instant;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -53,7 +52,7 @@ public final class RailEstimate implements KavExtension {
     private String t(String en,String heb){return he?heb:en;}
     private static int dp(Context c,int v){return Math.round(c.getResources().getDisplayMetrics().density*v);}
     private static long now(){return System.currentTimeMillis()/1000L;}
-    private static String stamp(long epoch){return Instant.ofEpochSecond(epoch).toString().replace(":","%3A");}
+
 
     private final class MapPanel extends FrameLayout {
         private WebView view;
@@ -93,12 +92,13 @@ public final class RailEstimate implements KavExtension {
                 if(elapsed-lastRefresh<30_000L){if(!opening)js("window.kavRail.status('wait')"); return;}
                 lastRefresh=elapsed;
                 long at=now();
-                CompletableFuture<JSONArray> table=CompletableFuture.supplyAsync(()->call("/gtfs_ride_stops/list?gtfs_route__operator_refs=2"
-                    +"&gtfs_route__route_type=2&arrival_time_from="+stamp(at-4*3600)+"&arrival_time_to="+stamp(at+1800)
-                    +"&limit="+RailMapData.TIMETABLE_LIMIT,4_300_000),worker);
-                CompletableFuture<JSONArray> feed=CompletableFuture.supplyAsync(()->call("/siri_vehicle_locations/list?siri_routes__operator_ref=2"
-                    +"&recorded_at_time_from="+stamp(at-420)+"&recorded_at_time_to="+stamp(at)+"&order_by=recorded_at_time%20desc"
-                    +"&limit="+RailMapData.REPORT_LIMIT,1_100_000),worker);
+                CompletableFuture<JSONArray> table=CompletableFuture.supplyAsync(()->{
+                    JSONArray broad=call(RailMapData.timetablePath(at,false),2_800_000);
+                    if(broad!=null && broad.length()<RailMapData.TIMETABLE_LIMIT)return broad;
+                    JSONArray narrow=call(RailMapData.timetablePath(at,true),1_450_000);
+                    return narrow!=null&&narrow.length()<RailMapData.FALLBACK_LIMIT?narrow:null;
+                },worker);
+                CompletableFuture<JSONArray> feed=CompletableFuture.supplyAsync(()->call(RailMapData.reportsPath(at),1_100_000),worker);
                 req=table.thenCombine(feed,(a,b)->{
                     try{return RailMapData.snapshot(a==null?new JSONArray():a,b==null?new JSONArray():b,at,a!=null,b!=null);}
                     catch(Exception ex){return null;}
@@ -123,14 +123,14 @@ public final class RailEstimate implements KavExtension {
     }
     private static JSONArray get(String path,int maxBytes)throws Exception{
         HttpURLConnection c=(HttpURLConnection)new URL(STRIDE+path).openConnection();
-        c.setInstanceFollowRedirects(false);c.setConnectTimeout(4500);c.setReadTimeout(8500);
+        c.setInstanceFollowRedirects(false);c.setConnectTimeout(4500);c.setReadTimeout(11_500);
         c.setRequestProperty("Accept","application/json");
         try{
             if(c.getResponseCode()!=200)throw new IOException("Open Bus Stride unavailable");
             try(InputStream in=c.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){
                 byte[] buffer=new byte[8192];int n;long begin=SystemClock.elapsedRealtime();
                 while((n=in.read(buffer))!=-1){
-                    if(out.size()+n>maxBytes||SystemClock.elapsedRealtime()-begin>9500)throw new IOException("Response limit");
+                    if(out.size()+n>maxBytes||SystemClock.elapsedRealtime()-begin>13_000)throw new IOException("Response limit");
                     out.write(buffer,0,n);
                 }
                 return new JSONArray(new String(out.toByteArray(),StandardCharsets.UTF_8));
