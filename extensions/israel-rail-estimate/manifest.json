@@ -3,12 +3,12 @@
   "name": "israel-rail-estimate",
   "displayName": "Israel Railways position estimate (Test extension)",
   "displayNameHe": "רכבת ישראל: אומדן מיקום (תוסף בדיקה)",
-  "version": "0.1.0",
-  "release": 1,
+  "version": "0.2.0",
+  "release": 2,
   "minKav": 48,
   "api": 5,
-  "description": "An Israel Railways button inside Live. Look up a public train number using rail reports and station timing from Open Bus Stride. Shows a bounded station interval, a time-stamped last report, or no reliable estimate. No phone location, personal history, API key or changes to the Kav map.",
-  "descriptionHe": "כפתור רכבת ישראל בתוך זמן אמת. חיפוש לפי מספר רכבת ציבורי בדיווחי הרכבות ולוח התחנות של Open Bus Stride. מציג טווח תחנות, דיווח אחרון עם שעה, או שאין אומדן אמין. לא משתמש במיקום הטלפון, בהיסטוריה אישית או במפתח, ולא משנה את המפה של Kav.",
+  "description": "A schematic train map under Live. No train number needed to open it. Shows clearly marked timetable intervals and timestamped last reported train positions with reported numbers when available.",
+  "descriptionHe": "מפת רכבות סכמטית בתוך זמן אמת, בלי להזין מספר רכבת. טווחים לפי לוח הזמנים מסומנים בנפרד מנקודות שדווחו לאחרונה, עם שעת הדיווח ומספר הרכבת כשיש דיווח מתאים.",
   "native": {
     "dex": "classes.dex",
     "entry": "il.kavext.railestimate.RailEstimate"
